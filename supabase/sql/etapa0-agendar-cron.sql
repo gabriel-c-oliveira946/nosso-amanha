@@ -1,3 +1,8 @@
+-- ⚠️ ETAPA 0 CONCLUÍDA (18/12/2026). NÃO RODE ESTE ARQUIVO DE NOVO.
+-- O agendamento 'push-teste-cada-minuto' deve ficar DESLIGADO. Para conferir:
+--   select jobname, active from cron.job;   -- não deve aparecer push-teste-cada-minuto
+-- Ele fica aqui só como registro e modelo para o 'enviar-lembretes' da Etapa 3.
+
 -- Etapa 0: agendar a função push-teste para rodar a cada minuto.
 -- NÃO é uma migração: tem valores seus. Troque os dois textos marcados e rode
 -- no SQL Editor. Não salve este arquivo com os valores reais no GitHub.
