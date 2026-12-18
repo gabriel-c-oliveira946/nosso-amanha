@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e0705a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <title></title>
+  <style>
+    :root { --cor: #e0705a; --fundo: #fff8f3; --texto: #3a2a25; --suave: #8a756e; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+           background: var(--fundo); color: var(--texto); line-height: 1.45; }
+    main { max-width: 26rem; margin: 0 auto; padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem 2rem; }
+    h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+    .sub { color: var(--suave); margin: 0 0 1.5rem; font-size: .95rem; }
+    .cartao { background: #fff; border-radius: 1rem; padding: 1.1rem; margin-bottom: 1rem;
+              box-shadow: 0 1px 3px rgba(58,42,37,.08); }
+    label { display: block; font-size: .9rem; margin-bottom: .75rem; }
+    input { width: 100%; font: inherit; padding: .7rem .8rem; margin-top: .25rem;
+            border: 1px solid #e6d8d1; border-radius: .6rem; background: #fff; }
+    button { width: 100%; font: inherit; font-weight: 600; padding: .85rem; border: 0;
+             border-radius: .8rem; background: var(--cor); color: #fff; cursor: pointer; }
+    button.secundario { background: transparent; color: var(--suave); font-weight: 500; }
+    button:disabled { opacity: .6; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: .35rem .75rem; margin: 0; font-size: .92rem; }
+    dt { color: var(--suave); }
+    dd { margin: 0; }
+    .aviso { background: #fff1d6; border-radius: .8rem; padding: .8rem; font-size: .92rem; margin-bottom: 1rem; }
+    .msg { min-height: 1.3rem; font-size: .92rem; margin: .75rem 0 0; }
+    .msg.erro { color: #b3261e; }
+    ul { padding-left: 1.1rem; margin: .25rem 0 0; font-size: .92rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="nome-app"></h1>
+    <p class="sub">Etapa 0 · teste de notificações pelo servidor</p>
+
+    <!-- Login -->
+    <form id="form-entrar" class="cartao" hidden>
+      <label>E-mail <input id="email" type="email" autocomplete="username" required></label>
+      <label>Senha <input id="senha" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Entrar</button>
+      <p id="msg-entrar" class="msg"></p>
+    </form>
+
+    <!-- Notificações -->
+    <section id="painel" hidden>
+      <div id="aviso-iphone" class="aviso" hidden>
+        No iPhone, as notificações só funcionam com o app aberto pelo ícone da Tela de Início
+        (iOS 16.4 ou mais novo). Toque em <b>Compartilhar</b> &gt; <b>Adicionar à Tela de Início</b>
+        e abra por lá.
+      </div>
+
+      <div class="cartao">
+        <dl>
+          <dt>Conta</dt><dd id="conta"></dd>
+          <dt>Aparelho</dt><dd id="aparelho"></dd>
+          <dt>Permissão</dt><dd id="permissao"></dd>
+          <dt>Inscrito</dt><dd id="inscrito"></dd>
+        </dl>
+        <p></p>
+        <button id="ativar">Ativar notificações</button>
+        <p id="msg-push" class="msg"></p>
+      </div>
+
+      <div class="cartao">
+        <b>Minhas inscrições salvas no servidor</b>
+        <ul id="lista-inscricoes"><li>Carregando…</li></ul>
+      </div>
+
+      <button id="sair" class="secundario">Sair</button>
+    </section>
+  </main>
+
+  <script type="module" src="js/etapa0.js"></script>
+</body>
+</html>

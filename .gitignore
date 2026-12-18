@@ -1,0 +1,13 @@
+# Chaves VAPID (a privada nunca pode ir para o GitHub)
+chaves.json
+
+# Segredos locais
+.env
+.env.*
+*.pem
+
+# Arquivos locais da CLI do Supabase
+supabase/.temp/
+supabase/.branches/
+
+especificacao-v1.md
