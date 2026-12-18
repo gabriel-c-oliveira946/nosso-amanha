@@ -224,3 +224,199 @@ input:focus, select:focus { outline: none; border-color: var(--cor); }
   stroke-linejoin: round;
 }
 .navegacao a.ativo { color: var(--cor-escura); }
+
+/* ---- Partes comuns das telas de hábitos ---- */
+
+.botao.pequeno { display: inline-block; width: auto; min-height: 2.5rem; padding: .55rem .95rem; font-size: .92rem; }
+.topo-com-acao { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; }
+.topo-com-acao .suave { margin: .25rem 0 0; }
+.voltar { display: inline-block; margin: .25rem 0 .5rem; color: var(--cor-escura); font-weight: 600; text-decoration: none; padding: .3rem 0; }
+.dica { font-size: .85rem; margin-top: -.35rem; }
+.link-botao { font: inherit; font-size: .88rem; background: none; border: 0; padding: .4rem 0; color: var(--cor-escura); cursor: pointer; text-decoration: underline; }
+
+.etiqueta {
+  display: inline-block;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  vertical-align: .1em;
+  padding: .12rem .45rem;
+  border-radius: 1rem;
+  margin-left: .25rem;
+}
+.etiqueta.nosso { background: var(--cor-clara); color: var(--cor-escura); }
+
+.habito-texto { flex: 1; min-width: 0; color: inherit; text-decoration: none; }
+.habito-nome { display: block; font-weight: 600; }
+.habito-detalhe { display: block; font-size: .87rem; color: var(--suave); }
+
+/* Hoje: meus hábitos. O feito continua na lista, marcado (princípio da seção 1). */
+.lista-hoje, .lista-par, .lista-ontem, .lista-habitos { list-style: none; margin: 0; padding: 0; }
+.habito-hoje, .lista-par li { display: flex; align-items: center; gap: .85rem; padding: .6rem 0; }
+.habito-hoje + .habito-hoje, .lista-par li + li { border-top: 1px solid var(--borda); }
+
+.marcar {
+  flex: none;
+  width: 2.9rem;
+  height: 2.9rem;
+  border-radius: 50%;
+  border: 2px solid var(--cor);
+  background: #fff;
+  color: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition: background .15s, transform .15s;
+}
+.marcar svg, .lista-par .estado svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.marcar:active { transform: scale(.92); }
+.habito-hoje.feito .marcar { background: var(--ok); border-color: var(--ok); color: #fff; }
+.habito-hoje.feito .habito-nome { color: var(--ok); }
+
+.lista-par .estado {
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  border: 2px solid var(--borda);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.lista-par li.feito .estado { background: var(--ok); border-color: var(--ok); }
+.lista-par .estado svg { width: 1.1rem; height: 1.1rem; }
+
+.lista-ontem li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .35rem 0; }
+.lista-ontem .botao { margin: 0; }
+
+/* Lista da tela Hábitos */
+.lista-habitos li + li { border-top: 1px solid var(--borda); }
+.lista-habitos a { display: block; padding: .7rem 0; color: inherit; text-decoration: none; }
+.arquivados { margin: .5rem 0 1rem; padding: 0 .2rem; }
+.arquivados > summary { font-weight: 600; color: var(--suave); cursor: pointer; padding: .5rem 0; }
+
+/* Formulário */
+fieldset { border: 0; padding: 0; margin: 0 0 .85rem; min-width: 0; }
+legend { font-size: .92rem; font-weight: 500; padding: 0; margin-bottom: .4rem; }
+.tipo .abas { margin-bottom: .5rem; }
+.opcao-tipo {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+  font-weight: 600;
+  font-size: .95rem;
+  padding: .6rem .4rem;
+  border-radius: .65rem;
+  color: var(--suave);
+  cursor: pointer;
+}
+.opcao-tipo input { position: absolute; opacity: 0; pointer-events: none; }
+.opcao-tipo:has(input:checked) { background: #fff; color: var(--texto); box-shadow: 0 1px 3px rgba(58,42,37,.1); }
+.opcao-tipo:has(input:disabled) { opacity: .45; cursor: default; }
+.opcao-tipo:has(input:focus-visible) { outline: 2px solid var(--cor); }
+.tipo:disabled .opcao-tipo { cursor: default; }
+
+.dias-botoes { display: grid; grid-template-columns: repeat(7, 1fr); gap: .35rem; }
+.dia {
+  font: inherit;
+  font-weight: 700;
+  aspect-ratio: 1;
+  max-height: 2.8rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--borda);
+  background: #fff;
+  color: var(--suave);
+  cursor: pointer;
+  padding: 0;
+}
+.dia[aria-pressed="true"] { background: var(--cor); border-color: var(--cor); color: #fff; }
+
+.linha-horario { display: flex; align-items: flex-end; gap: .8rem; }
+.linha-horario label { flex: 1; }
+.linha-horario .link-botao { margin-bottom: 1.1rem; }
+
+.interruptor { display: flex; align-items: center; gap: .65rem; font-weight: 500; }
+.interruptor input { width: 1.35rem; height: 1.35rem; margin: 0; accent-color: var(--cor); flex: none; }
+.interruptor:has(input:disabled) { color: var(--suave); }
+
+.zona-arquivar { margin-top: 1.6rem; }
+.zona-arquivar .dica { margin-top: .5rem; text-align: center; }
+
+/* Detalhe: mês, números e calendário */
+.mes { display: flex; align-items: center; justify-content: space-between; margin: 0 0 .8rem; font-weight: 600; }
+.mes-seta { font: inherit; font-size: 1.5rem; line-height: 1; width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 0; background: var(--cor-clara); color: var(--cor-escura); cursor: pointer; }
+.mes-seta:disabled { opacity: .35; cursor: default; }
+#mes-nome::first-letter { text-transform: uppercase; }
+
+.numeros { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: .8rem 0 1rem; }
+.numeros div { background: var(--fundo); border-radius: .8rem; padding: .6rem .7rem; }
+.numeros b { display: block; font-size: 1.45rem; line-height: 1.2; }
+.numeros span { font-size: .82rem; color: var(--suave); }
+
+.calendario { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; text-align: center; }
+.dia-semana { font-size: .75rem; font-weight: 700; color: var(--suave); padding-bottom: .1rem; }
+.dia-cal {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font: inherit;
+  font-size: .88rem;
+  border: 1.5px solid transparent;
+  background: none;
+  color: var(--texto);
+  padding: 0;
+}
+.dia-cal.vazio { visibility: hidden; }
+.dia-cal.folga, .dia-cal.futuro { color: #c9b8b2; }
+.dia-cal.faltou, .dia-cal.pendente-hoje { border-color: var(--borda); }
+.dia-cal.feito { background: var(--ok); color: #fff; font-weight: 700; }
+.dia-cal.hoje { box-shadow: 0 0 0 2px var(--cor); }
+.dia-cal.tocavel { cursor: pointer; border-style: dashed; border-color: var(--cor); }
+.dia-cal.tocavel.feito { border-style: solid; border-color: var(--ok); }
+
+/* Aviso curto (mensagem de incentivo) */
+.aviso {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--altura-nav) + 1rem + env(safe-area-inset-bottom));
+  transform: translate(-50%, 1rem);
+  max-width: min(26rem, calc(100% - 2rem));
+  width: max-content;
+  background: var(--texto);
+  color: #fff;
+  padding: .75rem 1.1rem;
+  border-radius: 1.2rem;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(58, 42, 37, .25);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s, transform .2s;
+  z-index: 10;
+}
+.aviso.visivel { opacity: 1; transform: translate(-50%, 0); }
+.aviso.erro { background: var(--erro); }
+
+/* ---- Dia extra: feito fora dos dias escolhidos (não entra nas contas) ---- */
+
+:root { --extra: #d9932b; }
+.etiqueta.extra { background: #fbeed6; color: #8a5a12; }
+.habito-hoje.feito.extra .marcar { background: var(--extra); border-color: var(--extra); }
+.habito-hoje.feito.extra .habito-nome { color: #8a5a12; }
+.habito-hoje.extra:not(.feito) .marcar { border-style: dashed; border-color: var(--extra); }
+.extras { margin-top: .6rem; border-top: 1px solid var(--borda); padding-top: .6rem; }
+.extras > summary { font-weight: 600; color: var(--cor-escura); cursor: pointer; padding: .2rem 0; }
+.extras .dica { margin: .5rem 0 .2rem; }
+.dia-cal.extra { background: var(--extra); color: #fff; font-weight: 700; }
+.dia-cal.tocavel.extra { border-style: solid; border-color: var(--extra); }
+.dia-cal.tocavel.folga { color: var(--texto); }
+.extras-mes { font-size: .88rem; color: #8a5a12; margin: -.4rem 0 .8rem; }
+.legenda { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .8rem; color: var(--suave); margin: .7rem 0 .3rem; }
+.legenda span { display: inline-flex; align-items: center; gap: .3rem; }
+.ponto { display: inline-block; width: .75rem; height: .75rem; border-radius: 50%; }
+.ponto.feito { background: var(--ok); }
+.ponto.extra { background: var(--extra); }
+.ponto.valia { border: 1.5px solid var(--borda); }

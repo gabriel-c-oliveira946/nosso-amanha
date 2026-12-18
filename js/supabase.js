@@ -81,7 +81,7 @@ export async function carregarMeuGrupo(usuarioId) {
     supabase.from("grupos").select("id, nome, codigo_convite").eq("id", meu.grupo_id).single(),
     supabase
       .from("membros_grupo")
-      .select("usuario_id, entrou_em, perfil:perfis(nome)")
+      .select("usuario_id, entrou_em, perfil:perfis(nome, fuso_horario)")
       .eq("grupo_id", meu.grupo_id)
       .order("entrou_em"),
   ]);
@@ -90,7 +90,12 @@ export async function carregarMeuGrupo(usuarioId) {
 
   return {
     ...grupo.data,
-    membros: membros.data.map((m) => ({ id: m.usuario_id, nome: m.perfil?.nome || "", entrou_em: m.entrou_em })),
+    membros: membros.data.map((m) => ({
+      id: m.usuario_id,
+      nome: m.perfil?.nome || "",
+      fuso_horario: m.perfil?.fuso_horario || "America/Bahia",
+      entrou_em: m.entrou_em,
+    })),
   };
 }
 
@@ -152,6 +157,93 @@ export async function enviarTeste() {
   return data;
 }
 
+// ---- Hábitos ----
+
+const CAMPOS_HABITO =
+  "id, criado_em, criado_por, nome, tipo, ativo, " +
+  "participantes:habito_participantes(usuario_id, criado_em, dias_semana, horario, lembrete, detalhe)";
+
+/** Todos os hábitos do grupo (ativos e arquivados), com os participantes. */
+export async function carregarHabitos(grupoId) {
+  const { data, error } = await supabase
+    .from("habitos")
+    .select(CAMPOS_HABITO)
+    .eq("grupo_id", grupoId)
+    .order("criado_em");
+  if (error) throw traduzir(error);
+  return data;
+}
+
+export async function carregarHabito(habitoId) {
+  const { data, error } = await supabase
+    .from("habitos")
+    .select(CAMPOS_HABITO)
+    .eq("id", habitoId)
+    .maybeSingle();
+  if (error) throw traduzir(error);
+  return data;
+}
+
+/** Registros ("feito") dos hábitos dados, de `desde` (AAAA-MM-DD) em diante. */
+export async function carregarRegistros(habitoIds, desde) {
+  if (!habitoIds.length) return [];
+  const { data, error } = await supabase
+    .from("habito_registros")
+    .select("habito_id, usuario_id, data")
+    .in("habito_id", habitoIds)
+    .gte("data", desde)
+    .order("data", { ascending: false })
+    .limit(1000);
+  if (error) throw traduzir(error);
+  return data;
+}
+
+/**
+ * Cria (id nulo) ou edita um hábito. participantes: [{ usuario_id,
+ * dias_semana, horario, lembrete, detalhe }]. Devolve o id.
+ */
+export async function salvarHabito({ id, nome, tipo, participantes }) {
+  const { data, error } = await supabase.rpc("salvar_habito", {
+    p_habito: id ?? null,
+    p_nome: nome,
+    p_tipo: tipo,
+    p_participantes: participantes,
+  });
+  if (error) throw traduzir(error);
+  return data;
+}
+
+/** Arquiva (ativo = false) ou reativa um hábito. */
+export async function definirHabitoAtivo(habitoId, ativo) {
+  const { error } = await supabase.rpc("definir_habito_ativo", { p_habito: habitoId, p_ativo: ativo });
+  if (error) throw traduzir(error);
+}
+
+/** Marca como feito no dia (AAAA-MM-DD). Marcar de novo não dá erro. */
+export async function marcarFeito(habitoId, data) {
+  const { error } = await supabase
+    .from("habito_registros")
+    .upsert({ habito_id: habitoId, data }, { onConflict: "habito_id,usuario_id,data", ignoreDuplicates: true });
+  if (error) throw traduzirMarcacao(error);
+}
+
+export async function desmarcarFeito(habitoId, usuarioId, data) {
+  const { error } = await supabase
+    .from("habito_registros")
+    .delete()
+    .eq("habito_id", habitoId)
+    .eq("usuario_id", usuarioId)
+    .eq("data", data);
+  if (error) throw traduzirMarcacao(error);
+}
+
+function traduzirMarcacao(erro) {
+  if (/row-level security/i.test(erro?.message ?? "")) {
+    return new Error("Só dá para marcar hoje ou ontem. Se virou o dia, puxe a tela para atualizar.");
+  }
+  return traduzir(erro);
+}
+
 // ---- Erros em português ----
 
 const ERROS = [
@@ -166,6 +258,13 @@ const ERROS = [
   [/grupo_cheio/, "Esse espaço já tem duas pessoas."],
   [/ja_tem_grupo/, "Você já participa de um espaço."],
   [/sem_login/, "Faça login de novo."],
+  [/nome_vazio/, "Dê um nome ao hábito."],
+  [/dias_vazios/, "Escolha pelo menos um dia da semana."],
+  [/so_o_dono_muda_tipo/, "Só quem criou o hábito pode mudar entre “Só meu” e “Nosso”."],
+  [/so_o_dono_edita/, "Esse hábito é só do seu par: só ele(a) pode mudar."],
+  [/habito_nao_encontrado/, "Não achamos esse hábito. Ele pode ter sido apagado."],
+  [/participantes_invalidos/, "Confira quem participa do hábito e tente de novo."],
+  [/sem_grupo/, "Entre num espaço antes de criar hábitos."],
   [/row-level security/i, "Este aparelho já está ligado a outra conta. Saia dela primeiro."],
 ];
 

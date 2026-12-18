@@ -72,3 +72,27 @@ export const FUSOS = [
   ["America/Boa_Vista", "Roraima (UTC−4)"],
   ["America/Rio_Branco", "Acre (UTC−5)"],
 ];
+
+/** Aviso curto que aparece acima da navegação e some sozinho (tipo: "", "erro"). */
+let temporizadorAviso;
+export function aviso(texto, tipo = "") {
+  let caixa = document.getElementById("aviso");
+  if (!caixa) {
+    caixa = document.createElement("div");
+    caixa.id = "aviso";
+    caixa.className = "aviso";
+    caixa.setAttribute("role", "status");
+    caixa.setAttribute("aria-live", "polite");
+    document.body.append(caixa);
+  }
+  caixa.textContent = texto;
+  caixa.classList.toggle("erro", tipo === "erro");
+  caixa.classList.add("visivel");
+  clearTimeout(temporizadorAviso);
+  temporizadorAviso = setTimeout(() => caixa.classList.remove("visivel"), tipo === "erro" ? 4500 : 2600);
+}
+
+/** Um item qualquer da lista. */
+export function sortear(lista) {
+  return lista[Math.floor(Math.random() * lista.length)];
+}

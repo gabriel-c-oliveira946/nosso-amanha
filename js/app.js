@@ -1,5 +1,6 @@
 // Ponto de partida: confere o login, carrega perfil e grupo e mostra a tela certa.
-// Rotas: #/hoje, #/habitos, #/dinheiro, #/ajustes.
+// Rotas: #/hoje, #/habitos, #/dinheiro, #/ajustes. Partes depois da rota
+// (ex.: #/habitos/<id>/editar) chegam à tela como lista de parâmetros.
 import { NOME_APP } from "./config.js";
 import { usuarioAtual, carregarPerfil, carregarMeuGrupo, sair } from "./supabase.js";
 import { registrarServiceWorker, sincronizar, desligarNesteAparelho } from "./notificacoes.js";
@@ -63,8 +64,8 @@ async function carregarDados() {
 }
 
 function rotaDoEndereco() {
-  const rota = location.hash.match(/^#\/([a-z]+)/)?.[1];
-  return TELAS[rota] ? rota : null;
+  const [rota, ...parametros] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  return TELAS[rota] ? { rota, parametros: parametros.map(decodeURIComponent) } : null;
 }
 
 function marcarNavegacao(rota) {
@@ -93,12 +94,12 @@ async function renderizar() {
     if (!ctx.perfil.nome) return await mostrar(telaNome, null);
     if (!ctx.grupo) return await mostrar(telaEspaco, null);
 
-    let rota = rotaDoEndereco();
-    if (!rota) {
-      rota = ROTA_INICIAL;
-      history.replaceState(null, "", "#/" + rota);
+    let endereco = rotaDoEndereco();
+    if (!endereco) {
+      endereco = { rota: ROTA_INICIAL, parametros: [] };
+      history.replaceState(null, "", "#/" + ROTA_INICIAL);
     }
-    await mostrar(TELAS[rota], rota);
+    await mostrar(TELAS[endereco.rota], endereco.rota, endereco.parametros);
   } catch (e) {
     console.error(e);
     marcarNavegacao(null);
@@ -112,15 +113,21 @@ async function renderizar() {
   }
 }
 
-async function mostrar(tela, rota) {
+async function mostrar(tela, rota, parametros = []) {
   marcarNavegacao(rota);
   principal.innerHTML = "";
   principal.scrollTop = 0;
   window.scrollTo(0, 0);
-  await tela.mostrar(principal, ctx);
+  await tela.mostrar(principal, ctx, parametros);
 }
 
 window.addEventListener("hashchange", () => rotear());
+
+// Ao voltar para o app (ex.: depois de horas em segundo plano), a tela Hoje
+// é desenhada de novo: o dia pode ter virado e o par pode ter marcado hábitos.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && ctx.carregado && rotaDoEndereco()?.rota === "hoje") rotear();
+});
 
 await registrarServiceWorker();
 await rotear();
