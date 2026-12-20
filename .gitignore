@@ -11,3 +11,7 @@ supabase/.temp/
 supabase/.branches/
 
 especificacao-v1.md
+
+# Testes: dependências e fotos geradas
+testes/node_modules/
+testes/fotos/

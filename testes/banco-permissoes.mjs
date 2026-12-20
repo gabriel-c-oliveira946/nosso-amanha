@@ -1,0 +1,128 @@
+// Confere as permissões (GRANT) de cada gravação que o app faz, com o SQL que o
+// PostgREST gera de verdade (não um SQL escrito à mão). Simula o Supabase:
+// papéis anon/authenticated e "default privileges" dando ALL nas tabelas novas.
+// Uso: node banco-permissoes.mjs [pasta das migrações] [arquivo a pular]
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const base = process.argv[2] ?? fileURLToPath(new URL("../supabase/migrations", import.meta.url));
+const pular = process.argv[3];
+const db = new PGlite();
+await db.exec(`
+  create role anon nologin; create role authenticated nologin;
+  create schema auth;
+  create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}');
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('teste.uid', true), '')::uuid $$;
+  grant usage on schema auth to anon, authenticated;
+  grant execute on function auth.uid() to anon, authenticated;
+  grant usage on schema public to anon, authenticated;
+  -- O que o Supabase faz por padrão em todo projeto:
+  alter default privileges in schema public grant all on tables to anon, authenticated;
+  alter default privileges in schema public grant all on functions to anon, authenticated;
+  alter default privileges in schema public grant all on sequences to anon, authenticated;
+  insert into auth.users (id, email, raw_user_meta_data) values
+    ('00000000-0000-0000-0000-00000000000a', 'gabriel@x', '{"nome":"Gabriel"}'),
+    ('00000000-0000-0000-0000-00000000000b', 'ana@x', '{"nome":"Ana"}');
+`);
+const migracoes = readdirSync(base).filter((f) => f.endsWith(".sql") && f !== pular).sort();
+for (const f of migracoes) await db.exec(readFileSync(`${base}/${f}`, "utf8"));
+console.log("migrações: " + migracoes.join(", ") + "\n");
+
+const G = "00000000-0000-0000-0000-00000000000a", A = "00000000-0000-0000-0000-00000000000b";
+async function como(uid, sql, params) {
+  await db.exec(`reset role; select set_config('teste.uid', '${uid}', false); set role authenticated;`);
+  try { return (await db.query(sql, params)).rows; }
+  catch (e) { return "ERRO: " + e.message; }
+  finally { await db.exec("reset role;"); }
+}
+
+// ---- O SQL do PostgREST para cada chamada do supabase-js ----
+// insert/upsert: insert (colunas do corpo) select ... from json_populate_recordset
+//   upsert:           on conflict (alvo) do update set <cada coluna do corpo> = excluded.<coluna>
+//   ignoreDuplicates: on conflict (alvo) do nothing
+// update: update ... set <cada coluna do corpo> where <filtro>
+// .select() depois da gravação vira "returning".
+const lista = (cols) => cols.map((c) => `"${c}"`).join(", ");
+function postgrest(uid, { tabela, metodo, corpo, alvo, ignorar, id, retorno }) {
+  const cols = corpo ? Object.keys(corpo) : [];
+  const ret = retorno ? ` returning ${retorno}` : "";
+  const t = `public.${tabela}`;
+  if (metodo === "insert" || metodo === "upsert") {
+    let sql = `insert into ${t} (${lista(cols)}) select ${lista(cols)} from json_populate_recordset(null::${t}, $1::json)`;
+    if (metodo === "upsert") sql += ignorar ? ` on conflict (${alvo}) do nothing` : ` on conflict (${alvo}) do update set ${cols.map((c) => `"${c}" = excluded."${c}"`).join(", ")}`;
+    return como(uid, sql + ret, [JSON.stringify([corpo])]);
+  }
+  if (metodo === "update") {
+    const sets = cols.map((c) => `"${c}" = (select "${c}" from json_populate_record(null::${t}, $1::json))`).join(", ");
+    return como(uid, `update ${t} set ${sets} where id = $2${ret}`, [JSON.stringify(corpo), id]);
+  }
+  return como(uid, `delete from ${t} where id = $1${ret}`, [id]);
+}
+
+let falhas = 0;
+const ok = (r) => Array.isArray(r);
+function confere(nome, r, teste = () => true) {
+  const passou = ok(r) && teste(r);
+  if (!passou) falhas++;
+  console.log((passou ? "ok   " : "FALHA") + " " + nome + (passou ? "" : "  -> " + JSON.stringify(r)));
+}
+
+await como(G, "select * from public.criar_grupo('Gabriel e Ana')").then(async (r) => como(A, "select * from public.entrar_no_grupo($1)", [r[0].codigo_convite]));
+
+// ---- planos_mes (Etapa 4) ----
+const PLANO = "id, mes, renda, promessa_tipo, promessa_valor, conferido";
+const plano = (mes, extra) => ({ mes, renda: 3500, promessa_tipo: "valor", promessa_valor: 900, conferido: true, ...extra });
+// salvarPlano: upsert onConflict usuario_id,mes + .select().single()
+confere("salvarPlano (upsert) cria o plano do mês", await postgrest(G, { tabela: "planos_mes", metodo: "upsert", corpo: plano("2026-12-01"), alvo: "usuario_id, mes", retorno: PLANO }), (r) => r[0]?.renda === "3500.00");
+confere("salvarPlano (upsert) de novo no mesmo mês atualiza", await postgrest(G, { tabela: "planos_mes", metodo: "upsert", corpo: plano("2026-12-01", { renda: 3800, promessa_tipo: "percentual", promessa_valor: 20 }), alvo: "usuario_id, mes", retorno: PLANO }),
+  (r) => r[0]?.renda === "3800.00" && r[0].promessa_tipo === "percentual");
+// garantirMeuPlano: upsert ignoreDuplicates, sem .select()
+confere("garantirMeuPlano copia para o mês novo (do nothing)", await postgrest(G, { tabela: "planos_mes", metodo: "upsert", ignorar: true, corpo: plano("2027-01-01", { conferido: false }), alvo: "usuario_id, mes" }));
+confere("garantirMeuPlano repetido não muda nada", await postgrest(G, { tabela: "planos_mes", metodo: "upsert", ignorar: true, corpo: plano("2027-01-01", { renda: 1 }), alvo: "usuario_id, mes" }));
+confere("…e a cópia continua 'não conferida' com a renda original", await como(G, "select renda, conferido from public.planos_mes where mes = '2027-01-01'"), (r) => r[0]?.renda === "3500.00" && r[0].conferido === false);
+confere("salvarPlano em cima da cópia marca como conferido", await postgrest(G, { tabela: "planos_mes", metodo: "upsert", corpo: plano("2027-01-01"), alvo: "usuario_id, mes", retorno: PLANO }), (r) => r[0]?.conferido === true);
+const anaTenta = await postgrest(A, { tabela: "planos_mes", metodo: "upsert", corpo: plano("2026-12-01", { renda: 1 }), alvo: "usuario_id, mes", retorno: PLANO });
+confere("upsert da Ana cria o plano DELA, sem tocar no do Gabriel", anaTenta, () => true);
+confere("…o plano do Gabriel continua igual", await como(G, "select renda from public.planos_mes where mes = '2026-12-01' and usuario_id = $1", [G]), (r) => r[0]?.renda === "3800.00");
+
+// ---- gastos_fixos ----
+let r = await postgrest(G, { tabela: "gastos_fixos", metodo: "insert", corpo: { nome: "Aluguel", valor: 1200, ativo: true } });
+confere("salvarFixo (insert)", r);
+const fixo = (await como(G, "select id from public.gastos_fixos"))[0]?.id;
+confere("salvarFixo (update nome, valor, ativo)", await postgrest(G, { tabela: "gastos_fixos", metodo: "update", corpo: { nome: "Aluguel", valor: 1300, ativo: false }, id: fixo, retorno: "id" }), (r) => r.length === 1);
+confere("apagarFixo (delete)", await postgrest(G, { tabela: "gastos_fixos", metodo: "delete", id: fixo, retorno: "id" }), (r) => r.length === 1);
+
+// ---- gastos ----
+const gasto = { valor: 45.9, categoria: "Mercado", descricao: "Pão", data: "2026-12-20" };
+confere("salvarGasto (insert)", await postgrest(G, { tabela: "gastos", metodo: "insert", corpo: gasto }));
+const idGasto = (await como(G, "select id from public.gastos"))[0]?.id;
+confere("salvarGasto (update valor, categoria, descrição, data)", await postgrest(G, { tabela: "gastos", metodo: "update", corpo: { ...gasto, valor: 60, categoria: null, descricao: null }, id: idGasto, retorno: "id" }), (r) => r.length === 1);
+confere("Ana não edita o gasto do Gabriel (0 linhas)", await postgrest(A, { tabela: "gastos", metodo: "update", corpo: gasto, id: idGasto, retorno: "id" }), (r) => r.length === 0);
+confere("apagarGasto (delete)", await postgrest(G, { tabela: "gastos", metodo: "delete", id: idGasto, retorno: "id" }), (r) => r.length === 1);
+
+// ---- etapas anteriores, mesmas regras ----
+const insc = { endpoint: "https://push.exemplo/1", p256dh: "p", auth: "a", aparelho: "Android", ultimo_erro: null };
+confere("salvarInscricao (upsert) cria", await postgrest(G, { tabela: "inscricoes_push", metodo: "upsert", corpo: insc, alvo: "endpoint" }));
+confere("salvarInscricao (upsert) de novo atualiza", await postgrest(G, { tabela: "inscricoes_push", metodo: "upsert", corpo: { ...insc, aparelho: "Android 2" }, alvo: "endpoint" }));
+const hab = (await como(G, "select public.salvar_habito(null, 'Ler', 'individual', $1::jsonb) as id",
+  [JSON.stringify([{ usuario_id: G, dias_semana: [0, 1, 2, 3, 4, 5, 6], horario: null, lembrete: false, detalhe: null }])]))[0]?.id;
+const reg = { habito_id: hab, data: "2026-12-20" };
+confere("marcar hábito (upsert ignoreDuplicates)", await postgrest(G, { tabela: "habito_registros", metodo: "upsert", ignorar: true, corpo: reg, alvo: "habito_id, usuario_id, data" }));
+confere("marcar o mesmo dia de novo não dá erro", await postgrest(G, { tabela: "habito_registros", metodo: "upsert", ignorar: true, corpo: reg, alvo: "habito_id, usuario_id, data" }));
+
+// ---- o que deve continuar proibido ----
+const negado = async (nome, sql, params) => {
+  const r = await como(G, sql, params);
+  const passou = typeof r === "string" && r.includes("permission denied");
+  if (!passou) falhas++;
+  console.log((passou ? "ok   " : "FALHA") + " " + nome + (passou ? "" : "  -> " + JSON.stringify(r)));
+};
+await negado("trocar o dono de um plano continua proibido", "update public.planos_mes set usuario_id = $1", [A]);
+await negado("apagar plano continua proibido", "delete from public.planos_mes");
+await negado("trocar o dono de um gasto continua proibido", "update public.gastos set usuario_id = $1", [A]);
+await negado("trocar o dono de um fixo continua proibido", "update public.gastos_fixos set usuario_id = $1", [A]);
+await negado("mudar criado_em do plano continua proibido", "update public.planos_mes set criado_em = now()");
+
+console.log(falhas ? `\n${falhas} FALHA(S)` : "\nTudo certo.");
+process.exit(falhas ? 1 : 0);

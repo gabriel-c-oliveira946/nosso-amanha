@@ -1,0 +1,21 @@
+-- Etapa 4.1: correção do erro "permission denied for table planos_mes" ao
+-- salvar o "Meu plano". Cole no Supabase: SQL Editor > New query > Run.
+-- Rode uma vez só, depois da migração da Etapa 4.
+--
+-- Causa: o app salva o plano com upsert. O PostgREST transforma isso em
+--   insert into planos_mes (mes, renda, promessa_tipo, promessa_valor, conferido) ...
+--   on conflict (usuario_id, mes) do update set
+--     mes = excluded.mes, renda = excluded.renda, ..., conferido = excluded.conferido
+-- ou seja, o "do update" escreve em TODAS as colunas enviadas, inclusive "mes".
+-- O Postgres confere a permissão de UPDATE de cada uma dessas colunas antes de
+-- rodar (mesmo quando não há conflito), e a Etapa 4 não deu UPDATE em "mes".
+--
+-- Liberar "mes" é seguro: a RLS continua deixando cada pessoa mexer só no
+-- próprio plano, o check exige dia 1 e o unique (usuario_id, mes) impede dois
+-- planos no mesmo mês. Na prática o upsert só regrava o mesmo mês.
+--
+-- gastos e gastos_fixos não precisam de correção: o app usa insert e update
+-- comuns, que só tocam colunas já liberadas (nome, valor, ativo; valor,
+-- categoria, descricao, data).
+
+grant update (mes) on public.planos_mes to authenticated;
