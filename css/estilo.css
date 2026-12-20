@@ -467,3 +467,88 @@ legend { font-size: .92rem; font-weight: 500; padding: 0; margin-bottom: .4rem; 
 .vezes-botao:disabled { opacity: .35; cursor: default; }
 .vezes-valor { font-size: 1.15rem; font-weight: 700; min-width: 5.5rem; text-align: center; }
 .dias-botoes + .dica { margin-top: .5rem; }
+
+/* ---- Etapa 4: dinheiro ---- */
+
+/* Cartão "Posso gastar": verde, amarelo ou vermelho (seção 4.2) */
+.posso-gastar { border-left: 6px solid var(--borda); }
+.posso-gastar.cor-verde { border-left-color: var(--ok); }
+.posso-gastar.cor-amarelo { border-left-color: #d9a21b; background: #fffaeb; }
+.posso-gastar.cor-vermelho { border-left-color: var(--erro); background: #fff3f1; }
+.valor-grande { font-size: 2.1rem; font-weight: 800; line-height: 1.1; margin: .1rem 0 .35rem; letter-spacing: -.01em; }
+.cor-verde .valor-grande { color: var(--ok); }
+.cor-amarelo .valor-grande { color: #8a6106; }
+.cor-vermelho .valor-grande { color: var(--erro); }
+.por-dia { font-weight: 600; }
+.aviso-plano { font-size: .9rem; margin-top: .5rem; }
+.aviso-plano a { color: var(--cor-escura); font-weight: 600; }
+.conta { margin-top: .6rem; font-size: .9rem; }
+.conta > summary { color: var(--suave); cursor: pointer; }
+.conta dl, .resultado-plano dl, .resumo-plano {
+  display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; margin: .6rem 0 0;
+}
+.conta dd, .resultado-plano dd, .resumo-plano dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.resultado-plano { margin: .2rem 0 1rem; }
+
+.botao-gasto { font-size: 1.15rem; min-height: 3.4rem; margin: -.3rem 0 1rem; }
+
+/* Seletor "Eu / <par>" */
+.seletor-quem { display: flex; gap: .5rem; margin: -.3rem 0 1rem; }
+.seletor-quem button {
+  font: inherit; font-weight: 600; font-size: .92rem;
+  padding: .45rem 1rem; border-radius: 2rem;
+  border: 1.5px solid var(--borda); background: #fff; color: var(--suave); cursor: pointer;
+}
+.seletor-quem button[aria-checked="true"] { background: var(--texto); border-color: var(--texto); color: #fff; }
+
+/* Lista de gastos */
+.lista-gastos, .lista-categorias, .lista-fixos { list-style: none; margin: .4rem 0 0; padding: 0; }
+.lista-gastos li + li, .lista-fixos li + li { border-top: 1px solid var(--borda); }
+.gasto {
+  display: flex; align-items: center; gap: .8rem; width: 100%;
+  font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: .65rem 0;
+}
+button.gasto { cursor: pointer; }
+.gasto-data { color: var(--suave); font-size: .85rem; font-variant-numeric: tabular-nums; flex: none; }
+.gasto-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gasto-texto .suave { font-size: .85rem; }
+.gasto-valor { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.lista-categorias li { display: grid; grid-template-columns: 1fr auto; gap: .2rem .8rem; padding: .4rem 0; }
+.cat-valor { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cat-barra { grid-column: 1 / -1; height: .45rem; background: var(--fundo); border-radius: 1rem; overflow: hidden; }
+.cat-barra i { display: block; height: 100%; background: var(--cor); border-radius: 1rem; }
+
+/* Gastos fixos */
+.lista-fixos li { display: grid; grid-template-columns: 1fr auto; gap: .1rem .8rem; padding: .55rem 0; }
+.lista-fixos li.pausado .fixo-nome, .lista-fixos li.pausado .fixo-valor { color: var(--suave); }
+.fixo-valor { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fixo-acoes { grid-column: 1 / -1; display: flex; gap: 1rem; }
+.fixo-acoes .link-botao { padding: .15rem 0; font-size: .85rem; }
+.form-fixo { margin-top: 1rem; border-top: 1px solid var(--borda); padding-top: .9rem; }
+.centro { text-align: center; }
+
+/* Janela do "+ Gasto" */
+.dialogo-gasto { max-height: calc(100dvh - 1rem); overflow-y: auto; }
+.dialogo-gasto form { margin-top: 0; }
+.visor {
+  display: block; text-align: center; font-size: 2.3rem; font-weight: 800;
+  margin: .3rem 0 .8rem; font-variant-numeric: tabular-nums;
+}
+.visor.zerado { color: #c9b8b2; }
+.teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; margin-bottom: 1rem; }
+.tecla {
+  font: inherit; font-size: 1.35rem; font-weight: 600; min-height: 3.1rem;
+  border: 0; border-radius: .8rem; background: var(--fundo); color: var(--texto); cursor: pointer;
+}
+.tecla:active { background: var(--cor-clara); }
+.rotulo { font-size: .92rem; font-weight: 500; margin: 0 0 .4rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .9rem; }
+.chip {
+  font: inherit; font-size: .88rem; padding: .4rem .8rem; border-radius: 2rem;
+  border: 1.5px solid var(--borda); background: #fff; color: var(--texto); cursor: pointer;
+}
+.chip[aria-pressed="true"] { background: var(--cor); border-color: var(--cor); color: #fff; }
+#data-gasto { margin: -.4rem 0 .9rem; }
+.dialogo-gasto .linha-botoes { margin-top: .4rem; }
+.link-botao.apagar { display: block; margin: .9rem auto 0; color: var(--erro); }

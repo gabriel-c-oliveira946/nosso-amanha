@@ -245,6 +245,104 @@ function traduzirMarcacao(erro) {
   return traduzir(erro);
 }
 
+// ---- Dinheiro: plano do mês, gastos fixos e gastos ----
+// Cada pessoa escreve só nos próprios dados (o banco garante); lê os do grupo.
+
+const CAMPOS_PLANO = "id, usuario_id, mes, renda, promessa_tipo, promessa_valor, conferido";
+
+/** Plano mais recente da pessoa até o mês dado ("AAAA-MM-01"), ou null. */
+export async function carregarPlanoAte(usuarioId, mes) {
+  const { data, error } = await supabase
+    .from("planos_mes")
+    .select(CAMPOS_PLANO)
+    .eq("usuario_id", usuarioId)
+    .lte("mes", mes)
+    .order("mes", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw traduzir(error);
+  return data;
+}
+
+/**
+ * Meu plano do mês. Se ainda não existe, copia o do mês anterior mais recente
+ * (seção 5.1) marcado como "não conferido". Devolve null se nunca fiz plano.
+ */
+export async function garantirMeuPlano(usuarioId, mes) {
+  const ultimo = await carregarPlanoAte(usuarioId, mes);
+  if (!ultimo || ultimo.mes === mes) return ultimo;
+  const { error } = await supabase.from("planos_mes").upsert(
+    { mes, renda: ultimo.renda, promessa_tipo: ultimo.promessa_tipo, promessa_valor: ultimo.promessa_valor, conferido: false },
+    { onConflict: "usuario_id,mes", ignoreDuplicates: true },
+  );
+  if (error) throw traduzir(error);
+  return carregarPlanoAte(usuarioId, mes);
+}
+
+/** Salva renda e promessa do mês (e marca como conferido). */
+export async function salvarPlano(mes, { renda, promessa_tipo, promessa_valor }) {
+  const { data, error } = await supabase
+    .from("planos_mes")
+    .upsert({ mes, renda, promessa_tipo, promessa_valor, conferido: true }, { onConflict: "usuario_id,mes" })
+    .select(CAMPOS_PLANO)
+    .single();
+  if (error) throw traduzir(error);
+  return data;
+}
+
+export async function carregarFixos(usuarioId) {
+  const { data, error } = await supabase
+    .from("gastos_fixos")
+    .select("id, usuario_id, nome, valor, ativo, criado_em")
+    .eq("usuario_id", usuarioId)
+    .order("criado_em");
+  if (error) throw traduzir(error);
+  return data;
+}
+
+/** Cria (sem id) ou edita um gasto fixo meu. */
+export async function salvarFixo({ id, nome, valor, ativo = true }) {
+  const consulta = id
+    ? supabase.from("gastos_fixos").update({ nome, valor, ativo }).eq("id", id)
+    : supabase.from("gastos_fixos").insert({ nome, valor, ativo });
+  const { error } = await consulta;
+  if (error) throw traduzir(error);
+}
+
+export async function apagarFixo(id) {
+  const { error } = await supabase.from("gastos_fixos").delete().eq("id", id);
+  if (error) throw traduzir(error);
+}
+
+/** Gastos da pessoa entre duas datas (inclusive), mais recentes primeiro. */
+export async function carregarGastos(usuarioId, desde, ate) {
+  const { data, error } = await supabase
+    .from("gastos")
+    .select("id, usuario_id, valor, categoria, descricao, data, criado_em")
+    .eq("usuario_id", usuarioId)
+    .gte("data", desde)
+    .lte("data", ate)
+    .order("data", { ascending: false })
+    .order("criado_em", { ascending: false });
+  if (error) throw traduzir(error);
+  return data;
+}
+
+/** Anota (sem id) ou edita um gasto meu. */
+export async function salvarGasto({ id, valor, categoria, descricao, data }) {
+  const linha = { valor, categoria: categoria || null, descricao: descricao || null, data };
+  const consulta = id
+    ? supabase.from("gastos").update(linha).eq("id", id)
+    : supabase.from("gastos").insert(linha);
+  const { error } = await consulta;
+  if (error) throw traduzir(error);
+}
+
+export async function apagarGasto(id) {
+  const { error } = await supabase.from("gastos").delete().eq("id", id);
+  if (error) throw traduzir(error);
+}
+
 // ---- Erros em português ----
 
 const ERROS = [

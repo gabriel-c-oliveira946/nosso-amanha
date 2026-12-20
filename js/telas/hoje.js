@@ -2,12 +2,14 @@
 // toque), o que ficou de ontem e os hábitos de hoje do par.
 // Etapa 2.1: hábitos "Algumas vezes por semana" aparecem todo dia, com o
 // contador da semana, e ficam como "meta da semana feita" depois de batida.
-// Gastos chegam na Etapa 4, caixinha na 5 e o "Dar um incentivo" na 3.
+// Etapa 4: cartão "Posso gastar" e botão "+ Gasto" no topo.
+// Caixinha chega na Etapa 5 e o "Dar um incentivo" na 3.
 import { carregarHabitos, carregarRegistros } from "../supabase.js";
 import {
   somarDias, vale, horaCurta, ehSemanal, situacaoDaSemana, ehDiaExtra, segundaDaSemana, diaDaSemana,
 } from "../habitos-calculo.js";
 import { escapar, hojePorExtenso, saudacao } from "../util.js";
+import { carregarFinancas, cartaoPossoGastar, abrirDialogoGasto } from "./dinheiro-comum.js";
 import {
   prepararHabito, indiceDeRegistros, chave, etiquetaTipo, alternarFeito, ICONE_CHECK,
 } from "./habitos-comum.js";
@@ -29,10 +31,10 @@ export async function mostrar(raiz, ctx) {
         <a class="botao secundario" href="#/ajustes">Ver código e compartilhar</a>
       </section>`}
 
-    <section class="cartao vazio">
-      <h2>Posso gastar</h2>
-      <p class="suave">Logo aqui você vai ver quanto ainda dá para gastar no mês sem atrapalhar a caixinha.</p>
-    </section>
+    <div id="financas">
+      <section class="cartao posso-gastar"><h2>Posso gastar</h2><p class="suave">Carregando…</p></section>
+    </div>
+    <button class="botao botao-gasto" id="mais-gasto">+ Gasto</button>
 
     <section class="cartao" id="meus-habitos">
       <h2>Meus hábitos de hoje</h2>
@@ -54,6 +56,17 @@ export async function mostrar(raiz, ctx) {
 
   const $ = (id) => raiz.querySelector("#" + id);
 
+  // Dinheiro carrega em paralelo com os hábitos.
+  const desenharFinancas = async () => {
+    try {
+      $("financas").innerHTML = cartaoPossoGastar(await carregarFinancas(ctx, ctx.usuario.id));
+    } catch (e) {
+      $("financas").innerHTML = `<section class="cartao"><h2>Posso gastar</h2><p class="msg erro">${escapar(e.message)}</p></section>`;
+    }
+  };
+  const financas = desenharFinancas();
+  $("mais-gasto").onclick = () => abrirDialogoGasto(ctx, { aoSalvar: desenharFinancas });
+
   let habitos;
   let feitos;
   try {
@@ -72,6 +85,7 @@ export async function mostrar(raiz, ctx) {
   desenharMeus($("meus-habitos"), ctx, habitos, feitos);
   desenharOntem($("ontem"), ctx, habitos, feitos);
   if (par) desenharDoPar($("habitos-par"), ctx, par, habitos, feitos);
+  await financas;
 }
 
 // ---- Como está o hábito hoje para uma pessoa ----
