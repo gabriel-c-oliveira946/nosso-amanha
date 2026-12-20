@@ -2,10 +2,14 @@
 // com os dias feitos, sequência atual e porcentagem do mês (regras 5.3).
 // No meu calendário, hoje e ontem podem ser marcados com um toque, inclusive
 // fora dos dias escolhidos ("dia extra", com outra cor e fora das contas).
+// O calendário começa na segunda: cada linha é uma semana (segunda a domingo),
+// que é a semana do modo "Algumas vezes por semana". Nesse modo, uma coluna a
+// mais mostra como ficou a meta de cada semana.
 import { carregarHabito, carregarRegistros, definirHabitoAtivo } from "../supabase.js";
 import {
   somarDias, primeiroDoMes, ultimoDoMes, somarMeses, diaDaSemana, vale,
-  sequencia, resumoDoMes, podeMarcar, descreverDias, horaCurta,
+  sequencia, resumoDoMes, podeMarcar, descreverFrequencia, horaCurta,
+  ehSemanal, segundaDaSemana, situacaoDaSemana, ehDiaExtra,
 } from "../habitos-calculo.js";
 import { escapar, comBotaoOcupado, aviso } from "../util.js";
 import { prepararHabito, alternarFeito, linkVoltar } from "./habitos-comum.js";
@@ -81,61 +85,101 @@ export async function mostrar(raiz, ctx, habitoId) {
 
   function cartaoPessoa(p) {
     const feitos = feitosPorPessoa.get(p.usuario_id);
+    const semanal = ehSemanal(p);
     const seq = sequencia(p, feitos, p.hoje);
     const resumo = resumoDoMes(p, feitos, mes, p.hoje);
     const ehMesAtual = mes === primeiroDoMes(p.hoje);
-    const agenda = [descreverDias(p.dias_semana), horaCurta(p.horario), p.lembrete ? "lembrete ligado" : ""]
+    const agenda = [descreverFrequencia(p), horaCurta(p.horario), p.lembrete ? "lembrete ligado" : ""]
       .filter(Boolean).join(" · ");
+    const unidadeSeq = semanal ? (seq === 1 ? "semana seguida" : "semanas seguidas") : (seq === 1 ? "dia seguido" : "dias seguidos");
+    const conta = resumo.valiam ? ` (${resumo.feitos} de ${resumo.valiam}${semanal ? (resumo.valiam === 1 ? " semana" : " semanas") : ""})` : "";
+    const nomeExtra = semanal ? (resumo.extras === 1 ? "vez extra" : "vezes extras") : (resumo.extras === 1 ? "dia extra" : "dias extras");
+    const semanaAtual = semanal ? situacaoDaSemana(p, feitos, p.hoje) : null;
     return `
       <section class="cartao pessoa" data-usuario="${p.usuario_id}">
         <h2>${escapar(p.nome)}</h2>
         ${p.detalhe ? `<p>${escapar(p.detalhe)}</p>` : ""}
         <p class="suave">${escapar(agenda)}</p>
+        ${semanal ? `<p class="semana-atual${semanaAtual.batida ? " ok" : ""}">Esta semana: ${semanaAtual.batida
+          ? `meta feita ✓${semanaAtual.extras ? ` (+${semanaAtual.extras} extra${semanaAtual.extras > 1 ? "s" : ""})` : ""}`
+          : `${semanaAtual.feitas} de ${semanaAtual.meta}`}</p>` : ""}
         <div class="numeros">
-          <div><b>${seq}</b><span>${seq === 1 ? "dia seguido" : "dias seguidos"}</span></div>
+          <div><b>${seq}</b><span>${unidadeSeq}</span></div>
           <div><b>${resumo.porcentagem === null ? "—" : resumo.porcentagem + "%"}</b>
-               <span>${ehMesAtual ? "este mês" : "em " + MESES[+mes.slice(5, 7) - 1]}${resumo.valiam ? ` (${resumo.feitos} de ${resumo.valiam})` : ""}</span></div>
+               <span>${ehMesAtual ? "este mês" : "em " + MESES[+mes.slice(5, 7) - 1]}${conta}</span></div>
         </div>
-        ${resumo.extras ? `<p class="extras-mes">+ ${resumo.extras} ${resumo.extras === 1 ? "dia extra" : "dias extras"} ${ehMesAtual ? "este mês" : "no mês"} ✨</p>` : ""}
+        ${resumo.extras ? `<p class="extras-mes">+ ${resumo.extras} ${nomeExtra} ${ehMesAtual ? "este mês" : "no mês"} ✨</p>` : ""}
         ${calendario(p, feitos)}
         <p class="legenda" aria-hidden="true">
           <span><i class="ponto feito"></i> feito</span>
-          <span><i class="ponto extra"></i> dia extra</span>
-          <span><i class="ponto valia"></i> dia do hábito</span>
+          <span><i class="ponto extra"></i> ${semanal ? "além da meta" : "dia extra"}</span>
+          ${semanal
+            ? `${p.dias_semana.length ? `<span><i class="ponto preferido"></i> dia preferido</span>` : ""}<span>✓ meta da semana</span>`
+            : `<span><i class="ponto valia"></i> dia do hábito</span>`}
         </p>
-        ${p.souEu && habito.ativo ? `<p class="suave dica">Toque em hoje ou ontem para marcar ou desmarcar, mesmo fora dos dias do hábito.</p>` : ""}
+        ${p.souEu && habito.ativo ? `<p class="suave dica">${semanal
+          ? "Toque em hoje ou ontem para marcar ou desmarcar. Qualquer dia da semana conta."
+          : "Toque em hoje ou ontem para marcar ou desmarcar, mesmo fora dos dias do hábito."}</p>` : ""}
       </section>`;
   }
 
-  function calendario(p, feitos) {
-    const fim = ultimoDoMes(mes);
-    const vazios = diaDaSemana(mes);
-    let celulas = "";
-    for (let i = 0; i < vazios; i++) celulas += `<span class="dia-cal vazio"></span>`;
-    for (let dia = mes; dia <= fim; dia = somarDias(dia, 1)) {
-      const num = +dia.slice(8, 10);
-      const feito = feitos.has(dia);
+  function celulaDia(p, feitos, dia) {
+    const semanal = ehSemanal(p);
+    const num = +dia.slice(8, 10);
+    const feito = feitos.has(dia);
+    const futuro = dia > p.hoje;
+    const antesDoInicio = dia < p.inicio;
+    const extra = feito && ehDiaExtra(p, dia, feitos);
+    const classes = ["dia-cal"];
+    let estado;
+    if (semanal) {
+      // Qualquer dia conta: não há "faltou" por dia, só a meta da semana.
+      if (feito) classes.push(extra ? "extra" : "feito");
+      if (!feito && p.dias_semana.includes(diaDaSemana(dia)) && !antesDoInicio) classes.push("preferido");
+      if (antesDoInicio) classes.push("folga");
+      estado = feito ? (extra ? "além da meta da semana" : "feito") : "";
+    } else {
       const valia = vale(p, dia);
-      const futuro = dia > p.hoje;
-      const classes = ["dia-cal"];
-      if (feito) classes.push(valia ? "feito" : "extra");
+      if (feito) classes.push(extra ? "extra" : "feito");
       else if (valia && !futuro) classes.push(dia === p.hoje ? "pendente-hoje" : "faltou");
       if (!valia) classes.push("folga");
-      if (futuro) classes.push("futuro");
-      if (dia === p.hoje) classes.push("hoje");
-      const estado = feito ? (valia ? "feito" : "dia extra") : !valia ? "sem hábito" : futuro ? "" : "não marcado";
-      const rotulo = `${num} de ${MESES[+dia.slice(5, 7) - 1]}${estado ? ", " + estado : ""}`;
-      // Marcar: só eu, só hoje e ontem, com o hábito ativo e a partir do dia em
-      // que entrei nele. Fora dos dias escolhidos vira "dia extra".
-      if (p.souEu && habito.ativo && dia >= p.inicio && podeMarcar(dia, p.hoje)) {
-        celulas += `<button class="${classes.join(" ")} tocavel" data-dia="${dia}" aria-pressed="${feito}" aria-label="${rotulo}">${num}</button>`;
-      } else {
-        celulas += `<span class="${classes.join(" ")}" aria-label="${rotulo}">${num}</span>`;
-      }
+      estado = feito ? (extra ? "dia extra" : "feito") : !valia ? "sem hábito" : futuro ? "" : "não marcado";
     }
+    if (futuro) classes.push("futuro");
+    if (dia === p.hoje) classes.push("hoje");
+    const rotulo = `${num} de ${MESES[+dia.slice(5, 7) - 1]}${estado ? ", " + estado : ""}`;
+    // Marcar: só eu, só hoje e ontem, com o hábito ativo e a partir do dia em
+    // que entrei nele. Fora dos dias escolhidos (ou além da meta) vira extra.
+    if (p.souEu && habito.ativo && !antesDoInicio && podeMarcar(dia, p.hoje)) {
+      return `<button class="${classes.join(" ")} tocavel" data-dia="${dia}" aria-pressed="${feito}" aria-label="${rotulo}">${num}</button>`;
+    }
+    return `<span class="${classes.join(" ")}" aria-label="${rotulo}">${num}</span>`;
+  }
+
+  /** Coluna da semana (modo semanal): ✓ se bateu a meta, senão "feitas/meta". */
+  function celulaSemana(p, feitos, segunda) {
+    const domingo = somarDias(segunda, 6);
+    if (segunda > p.hoje || domingo < p.inicio) return `<span class="semana-cal vazio"></span>`;
+    const s = situacaoDaSemana(p, feitos, segunda);
+    const rotulo = s.batida ? "meta da semana feita" : `${s.feitas} de ${s.meta} na semana`;
+    return `<span class="semana-cal${s.batida ? " batida" : ""}" aria-label="${rotulo}" title="${rotulo}">${s.batida ? "✓" : `${s.feitas}/${s.meta}`}</span>`;
+  }
+
+  function calendario(p, feitos) {
+    const semanal = ehSemanal(p);
+    const fim = ultimoDoMes(mes);
+    let celulas = "";
+    for (let segunda = segundaDaSemana(mes); segunda <= fim; segunda = somarDias(segunda, 7)) {
+      for (let i = 0; i < 7; i++) {
+        const dia = somarDias(segunda, i);
+        celulas += dia < mes || dia > fim ? `<span class="dia-cal vazio"></span>` : celulaDia(p, feitos, dia);
+      }
+      if (semanal) celulas += celulaSemana(p, feitos, segunda);
+    }
+    const cabecalho = ["S", "T", "Q", "Q", "S", "S", "D", ...(semanal ? ["Meta"] : [])];
     return `
-      <div class="calendario" role="group" aria-label="Calendário de ${escapar(nomeDoMes(mes))}">
-        ${["D", "S", "T", "Q", "Q", "S", "S"].map((l) => `<span class="dia-semana" aria-hidden="true">${l}</span>`).join("")}
+      <div class="calendario${semanal ? " com-semana" : ""}" role="group" aria-label="Calendário de ${escapar(nomeDoMes(mes))}">
+        ${cabecalho.map((l) => `<span class="dia-semana" aria-hidden="true">${l}</span>`).join("")}
         ${celulas}
       </div>`;
   }
@@ -149,6 +193,9 @@ export async function mostrar(raiz, ctx, habitoId) {
     const data = celula.dataset.dia;
     const feitos = feitosPorPessoa.get(ctx.usuario.id);
     const outros = habito.participantes.filter((p) => !p.souEu && vale(p, data));
+    const eu = habito.meu;
+    const semana = ehSemanal(eu) ? situacaoDaSemana(eu, feitos, data) : null;
+    const marcando = !feitos.has(data);
     alternarFeito({
       ctx,
       habitoId: habito.id,
@@ -156,7 +203,8 @@ export async function mostrar(raiz, ctx, habitoId) {
       feitoAgora: feitos.has(data),
       osDoisFizeram: data === habito.meu.hoje && outros.length > 0
         && outros.every((p) => feitosPorPessoa.get(p.usuario_id).has(data)),
-      extra: !vale(habito.meu, data),
+      extra: semana ? semana.batida : !vale(eu, data),
+      mensagem: marcando && semana && !semana.batida && semana.feitas + 1 >= semana.meta ? "Meta da semana batida! 🎉" : null,
       aoMudar: (feito) => {
         if (feito) feitos.add(data); else feitos.delete(data);
         desenhar();

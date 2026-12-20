@@ -1,11 +1,15 @@
 // Tela "Hoje" (seção 4.2). Etapa 2: meus hábitos de hoje (marcar com um
 // toque), o que ficou de ontem e os hábitos de hoje do par.
+// Etapa 2.1: hábitos "Algumas vezes por semana" aparecem todo dia, com o
+// contador da semana, e ficam como "meta da semana feita" depois de batida.
 // Gastos chegam na Etapa 4, caixinha na 5 e o "Dar um incentivo" na 3.
 import { carregarHabitos, carregarRegistros } from "../supabase.js";
-import { somarDias, vale, horaCurta } from "../habitos-calculo.js";
+import {
+  somarDias, vale, horaCurta, ehSemanal, situacaoDaSemana, ehDiaExtra, segundaDaSemana, diaDaSemana,
+} from "../habitos-calculo.js";
 import { escapar, hojePorExtenso, saudacao } from "../util.js";
 import {
-  prepararHabito, indiceDeRegistros, chave, etiquetaTipo, alternarFeito, ICONE_CHECK, ETIQUETA_EXTRA,
+  prepararHabito, indiceDeRegistros, chave, etiquetaTipo, alternarFeito, ICONE_CHECK,
 } from "./habitos-comum.js";
 
 export async function mostrar(raiz, ctx) {
@@ -54,9 +58,10 @@ export async function mostrar(raiz, ctx) {
   let feitos;
   try {
     habitos = (await carregarHabitos(ctx.grupo.id)).filter((h) => h.ativo).map((h) => prepararHabito(h, ctx));
-    // Ontem no fuso de quem estiver mais "atrás" cobre os dois.
-    const datas = habitos.flatMap((h) => h.participantes.map((p) => p.hoje));
-    const desde = somarDias(datas.length ? datas.sort()[0] : "2000-01-01", -1);
+    // Desde a segunda-feira da semana de ontem, no fuso de quem estiver mais
+    // "atrás": cobre ontem e as duas semanas que o modo semanal pode precisar.
+    const segundas = habitos.flatMap((h) => h.participantes.map((p) => segundaDaSemana(somarDias(p.hoje, -1))));
+    const desde = segundas.length ? segundas.sort()[0] : "2000-01-01";
     feitos = indiceDeRegistros(await carregarRegistros(habitos.map((h) => h.id), desde));
   } catch (e) {
     $("meus-habitos").innerHTML = `<h2>Meus hábitos de hoje</h2><p class="msg erro">${escapar(e.message)}</p>`;
@@ -69,11 +74,43 @@ export async function mostrar(raiz, ctx) {
   if (par) desenharDoPar($("habitos-par"), ctx, par, habitos, feitos);
 }
 
+// ---- Como está o hábito hoje para uma pessoa ----
+
+/** Datas ("AAAA-MM-DD") feitas por uma pessoa num hábito. */
+function datasFeitas(feitos, habitoId, usuarioId) {
+  const prefixo = `${habitoId}|${usuarioId}|`;
+  const datas = new Set();
+  for (const k of feitos) if (k.startsWith(prefixo)) datas.add(k.slice(prefixo.length));
+  return datas;
+}
+
+/**
+ * { feito, semanal, extra, feitas, meta, batida, extras }
+ * extra: no modo "dias", hoje não é dia do hábito; no modo "semana", marcar
+ * hoje é (ou seria) uma vez além da meta.
+ */
+function estadoHoje(h, p, feitos) {
+  const datas = datasFeitas(feitos, h.id, p.usuario_id);
+  const feito = datas.has(p.hoje);
+  if (!ehSemanal(p)) return { feito, semanal: false, extra: !vale(p, p.hoje) };
+  const semana = situacaoDaSemana(p, datas, p.hoje);
+  const extra = feito ? ehDiaExtra(p, p.hoje, datas) : semana.batida;
+  return { feito, semanal: true, extra, ...semana };
+}
+
+const etiquetaExtra = (semanal) => `<span class="etiqueta extra">${semanal ? "extra" : "dia extra"}</span>`;
+
+function contadorDaSemana(e) {
+  if (!e.batida) return `${e.feitas} de ${e.meta} esta semana`;
+  return `Meta da semana feita ✓${e.extras ? ` (+${e.extras} extra${e.extras > 1 ? "s" : ""})` : ""}`;
+}
+
 // ---- Meus hábitos de hoje ----
 
 function desenharMeus(caixa, ctx, habitos, feitos) {
   const meus = habitos.filter((h) => h.meu);
   const feitoHoje = (h) => feitos.has(chave(h.id, ctx.usuario.id, h.meu.hoje));
+  // No modo semanal, vale todo dia: o hábito aparece sempre na lista.
   const valeHoje = (h) => vale(h.meu, h.meu.hoje);
   // Na lista: os que valem hoje e os "dias extras" já feitos hoje (feito nunca some).
   const naLista = [...meus.filter(valeHoje), ...meus.filter((h) => !valeHoje(h) && feitoHoje(h))];
@@ -110,13 +147,16 @@ function desenharMeus(caixa, ctx, habitos, feitos) {
     const h = meus.find((x) => x.id === botao.dataset.marcar);
     const data = h.meu.hoje;
     const k = chave(h.id, ctx.usuario.id, data);
+    const antes = estadoHoje(h, h.meu, feitos);
     const outros = h.participantes.filter((p) => !p.souEu && vale(p, p.hoje));
+    const bateMeta = !antes.feito && antes.semanal && !antes.batida && antes.feitas + 1 >= antes.meta;
     alternarFeito({
       ctx,
       habitoId: h.id,
       data,
-      feitoAgora: feitos.has(k),
-      extra: !valeHoje(h),
+      feitoAgora: antes.feito,
+      extra: antes.extra,
+      mensagem: bateMeta ? "Meta da semana batida! 🎉" : null,
       osDoisFizeram: outros.length > 0 && outros.every((p) => feitos.has(chave(h.id, p.usuario_id, p.hoje))),
       aoMudar: (feito) => {
         if (feito) feitos.add(k); else feitos.delete(k);
@@ -127,24 +167,30 @@ function desenharMeus(caixa, ctx, habitos, feitos) {
 }
 
 function linhaMinha(ctx, h, feitos) {
-  const feito = feitos.has(chave(h.id, ctx.usuario.id, h.meu.hoje));
-  const extra = !vale(h.meu, h.meu.hoje);
-  const detalhes = [h.meu.detalhe, extra ? "" : horaCurta(h.meu.horario)].filter(Boolean).join(" · ");
+  const e = estadoHoje(h, h.meu, feitos);
+  const detalhes = [h.meu.detalhe, e.extra && !e.semanal ? "" : horaCurta(h.meu.horario)].filter(Boolean).join(" · ");
   // Num hábito "Nosso", mostra como o outro está hoje.
   const outros = h.participantes
     .filter((p) => !p.souEu)
     .map((p) => {
-      const fez = feitos.has(chave(h.id, p.usuario_id, p.hoje));
-      if (fez) return `<span class="ok">${escapar(p.nome)} já fez ✓</span>`;
+      const ep = estadoHoje(h, p, feitos);
+      if (ep.feito) return `<span class="ok">${escapar(p.nome)} já fez ✓</span>`;
+      if (ep.semanal) {
+        return ep.batida
+          ? `<span class="ok">${escapar(p.nome)} já bateu a meta da semana ✓</span>`
+          : `<span class="suave">${escapar(p.nome)}: ${ep.feitas} de ${ep.meta} na semana</span>`;
+      }
       return vale(p, p.hoje) ? `<span class="suave">${escapar(p.nome)} ainda não</span>` : "";
     })
     .filter(Boolean);
+  const classes = ["habito-hoje", e.feito && "feito", e.extra && "extra", e.semanal && e.batida && "meta-feita"].filter(Boolean);
+  const rotulo = `${e.feito ? "Desmarcar" : "Marcar"} ${h.nome} como feito${e.extra ? (e.semanal ? " (extra)" : " (dia extra)") : ""}`;
   return `
-    <li class="habito-hoje${feito ? " feito" : ""}${extra ? " extra" : ""}" data-habito="${h.id}">
-      <button class="marcar" data-marcar="${h.id}" aria-pressed="${feito}"
-              aria-label="${feito ? "Desmarcar" : "Marcar"} ${escapar(h.nome)} como feito${extra ? " (dia extra)" : ""}">${ICONE_CHECK}</button>
+    <li class="${classes.join(" ")}" data-habito="${h.id}">
+      <button class="marcar" data-marcar="${h.id}" aria-pressed="${e.feito}" aria-label="${escapar(rotulo)}">${ICONE_CHECK}</button>
       <a class="habito-texto" href="#/habitos/${h.id}">
-        <span class="habito-nome">${escapar(h.nome)} ${etiquetaTipo(h)}${extra && feito ? " " + ETIQUETA_EXTRA : ""}</span>
+        <span class="habito-nome">${escapar(h.nome)} ${etiquetaTipo(h)}${e.extra && e.feito ? " " + etiquetaExtra(e.semanal) : ""}</span>
+        ${e.semanal ? `<span class="habito-detalhe contador">${escapar(contadorDaSemana(e))}</span>` : ""}
         ${detalhes ? `<span class="habito-detalhe">${escapar(detalhes)}</span>` : ""}
         ${outros.length ? `<span class="habito-detalhe">${outros.join(" · ")}</span>` : ""}
       </a>
@@ -153,12 +199,22 @@ function linhaMinha(ctx, h, feitos) {
 
 // ---- Ficou algo de ontem? ----
 
+/**
+ * Modo "dias": ontem era dia do hábito e não foi marcado.
+ * Modo "semana": ontem era dia preferido, não foi marcado e a meta daquela
+ * semana ainda não estava batida (senão, seria só um lembrete chato).
+ */
+function ficouDeOntem(ctx, h, feitos) {
+  const p = h.meu;
+  const ontem = somarDias(p.hoje, -1);
+  if (ontem < p.inicio || feitos.has(chave(h.id, ctx.usuario.id, ontem))) return false;
+  if (!ehSemanal(p)) return vale(p, ontem);
+  return p.dias_semana.includes(diaDaSemana(ontem))
+    && !situacaoDaSemana(p, datasFeitas(feitos, h.id, ctx.usuario.id), ontem).batida;
+}
+
 function desenharOntem(caixa, ctx, habitos, feitos) {
-  const pendentes = habitos.filter((h) => {
-    if (!h.meu) return false;
-    const ontem = somarDias(h.meu.hoje, -1);
-    return vale(h.meu, ontem) && !feitos.has(chave(h.id, ctx.usuario.id, ontem));
-  });
+  const pendentes = habitos.filter((h) => h.meu && ficouDeOntem(ctx, h, feitos));
   if (!pendentes.length) return;
 
   caixa.hidden = false;
@@ -187,6 +243,9 @@ function desenharOntem(caixa, ctx, habitos, feitos) {
           if (feito) feitos.add(k); else feitos.delete(k);
           botao.disabled = feito;
           botao.textContent = feito ? "Marcado ✓" : "Fiz ontem";
+          // A meta semanal de hoje pode ter mudado com o dia de ontem.
+          const meus = document.getElementById("meus-habitos");
+          if (meus) desenharMeus(meus, ctx, habitos, feitos);
         },
       });
     };
@@ -212,26 +271,36 @@ function desenharDoPar(caixa, ctx, par, habitos, feitos) {
     return;
   }
 
-  const ordenados = deHoje
-    .map(({ h, p }) => ({ h, p, feito: feitos.has(chave(h.id, p.usuario_id, p.hoje)) }))
-    .sort((a, b) => Number(a.feito) - Number(b.feito));
+  // "Em dia": feito hoje ou, no modo semanal, com a meta da semana batida.
+  const itens = deHoje
+    .map(({ h, p }) => {
+      const e = estadoHoje(h, p, feitos);
+      return { h, p, e, emDia: e.feito || (e.semanal && e.batida) };
+    })
+    .sort((a, b) => Number(a.emDia) - Number(b.emDia));
   // A conta "X de Y" considera só os hábitos do dia; dias extras aparecem na lista.
-  const doDia = ordenados.filter(({ p }) => vale(p, p.hoje));
-  const quantos = doDia.filter((x) => x.feito).length;
+  const doDia = itens.filter(({ p }) => vale(p, p.hoje));
+  const quantos = doDia.filter((x) => x.emDia).length;
   const resumo = !doDia.length ? `Hoje é dia de descanso, mas ${nome} fez um extra! ✨`
     : quantos === doDia.length ? `Tudo feito hoje! 🎉`
-    : `${quantos} de ${doDia.length} feitos até agora.`;
+    : `${quantos} de ${doDia.length} em dia até agora.`;
+
+  const situacao = (e) => {
+    if (!e.semanal) return e.feito ? "Feito" : "Ainda não";
+    if (e.feito) return `Feito hoje · ${e.feitas} de ${e.meta} na semana`;
+    return contadorDaSemana(e);
+  };
 
   caixa.innerHTML = `
     ${titulo}
     <p class="suave">${resumo}</p>
     <ul class="lista-par">
-      ${ordenados.map(({ h, p, feito }) => `
-        <li class="${feito ? "feito" : ""}">
-          <span class="estado" aria-hidden="true">${feito ? ICONE_CHECK : ""}</span>
+      ${itens.map(({ h, p, e, emDia }) => `
+        <li class="${emDia ? "feito" : ""}">
+          <span class="estado" aria-hidden="true">${emDia ? ICONE_CHECK : ""}</span>
           <a class="habito-texto" href="#/habitos/${h.id}">
-            <span class="habito-nome">${escapar(h.nome)} ${etiquetaTipo(h)}${vale(p, p.hoje) ? "" : " " + ETIQUETA_EXTRA}</span>
-            <span class="habito-detalhe">${feito ? "Feito" : "Ainda não"}${p.detalhe ? " · " + escapar(p.detalhe) : ""}</span>
+            <span class="habito-nome">${escapar(h.nome)} ${etiquetaTipo(h)}${e.feito && e.extra ? " " + etiquetaExtra(e.semanal) : ""}</span>
+            <span class="habito-detalhe">${escapar(situacao(e))}${p.detalhe ? " · " + escapar(p.detalhe) : ""}</span>
           </a>
         </li>`).join("")}
     </ul>`;

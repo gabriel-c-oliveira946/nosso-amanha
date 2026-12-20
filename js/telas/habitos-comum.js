@@ -1,7 +1,7 @@
 // Partes usadas pelas telas Hoje e Hábitos: preparar os dados, marcar como
 // feito e mensagens de incentivo.
 import { marcarFeito, desmarcarFeito } from "../supabase.js";
-import { dataNoFuso, hojeNoFuso, vale, descreverDias, horaCurta } from "../habitos-calculo.js";
+import { dataNoFuso, hojeNoFuso, vale, descreverFrequencia, horaCurta } from "../habitos-calculo.js";
 import { escapar, aviso, sortear } from "../util.js";
 
 /** Nome de uma pessoa do grupo como aparece nas telas. */
@@ -48,9 +48,9 @@ export function indiceDeRegistros(registros) {
 }
 export const chave = (habitoId, usuarioId, data) => `${habitoId}|${usuarioId}|${data}`;
 
-/** "Seg, Qua, Sex · 07:00" */
+/** "Seg, Qua, Sex · 07:00" ou "3 vezes por semana · de preferência Seg, Qua · 07:00" */
 export function resumoDaAgenda(p) {
-  return [descreverDias(p.dias_semana), horaCurta(p.horario)].filter(Boolean).join(" · ");
+  return [descreverFrequencia(p), horaCurta(p.horario)].filter(Boolean).join(" · ");
 }
 
 export function etiquetaTipo(habito) {
@@ -88,7 +88,7 @@ export function mensagemDeIncentivo(ctx, { osDoisFizeram = false, extra = false 
  */
 const emAndamento = new Set();
 
-export async function alternarFeito({ ctx, habitoId, data, feitoAgora, aoMudar, osDoisFizeram = false, extra = false }) {
+export async function alternarFeito({ ctx, habitoId, data, feitoAgora, aoMudar, osDoisFizeram = false, extra = false, mensagem = null }) {
   // Toque repetido enquanto o anterior não terminou é ignorado, para os
   // pedidos de marcar e desmarcar nunca chegarem fora de ordem.
   const trava = habitoId + "|" + data;
@@ -99,7 +99,7 @@ export async function alternarFeito({ ctx, habitoId, data, feitoAgora, aoMudar, 
   try {
     if (marcar) await marcarFeito(habitoId, data);
     else await desmarcarFeito(habitoId, ctx.usuario.id, data);
-    if (marcar) aviso(mensagemDeIncentivo(ctx, { osDoisFizeram, extra }));
+    if (marcar) aviso(mensagem ?? mensagemDeIncentivo(ctx, { osDoisFizeram, extra }));
     return true;
   } catch (e) {
     aoMudar(feitoAgora);

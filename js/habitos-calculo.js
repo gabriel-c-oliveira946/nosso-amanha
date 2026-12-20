@@ -42,22 +42,60 @@ export function somarMeses(iso, n) {
   return deUTC(Date.UTC(a, m - 1 + n, 1));
 }
 
-/**
- * O hábito "vale" no dia para essa pessoa se o dia da semana está marcado
- * para ela e o dia não é anterior à entrada dela no hábito.
- * participante: { dias_semana: number[], inicio: "AAAA-MM-DD" }
- */
-export function vale(participante, iso) {
-  return iso >= participante.inicio && participante.dias_semana.includes(diaDaSemana(iso));
+// Dois modos de frequência (seção 4.3), escolhidos por pessoa:
+//   "dias"   (Em dias certos): dias_semana = os dias do hábito;
+//   "semana" (Algumas vezes por semana): vezes_semana = meta na semana de
+//            segunda a domingo; dias_semana = dias preferidos (só lembretes).
+// participante: { frequencia, vezes_semana, dias_semana, inicio: "AAAA-MM-DD" }
+
+export const ehSemanal = (participante) => participante.frequencia === "semana";
+
+/** Segunda-feira da semana (segunda a domingo) que contém o dia. */
+export function segundaDaSemana(iso) {
+  return somarDias(iso, -((diaDaSemana(iso) + 6) % 7));
 }
 
 /**
- * Sequência atual: dias seguidos que valiam e foram feitos. Dias que não
- * valem não quebram nem contam (nem quando são "dia extra"). Hoje, se ainda
- * não foi feito, não quebra (o dia não acabou).
+ * O hábito "vale" no dia para essa pessoa se o dia não é anterior à entrada
+ * dela no hábito e: no modo "dias", o dia da semana está marcado; no modo
+ * "semana", qualquer dia conta.
+ */
+export function vale(participante, iso) {
+  if (iso < participante.inicio) return false;
+  return ehSemanal(participante) || participante.dias_semana.includes(diaDaSemana(iso));
+}
+
+/** Dias feitos na semana que começa na segunda dada, em ordem. */
+function feitosDaSemana(feitosSet, segunda) {
+  const dias = [];
+  for (let i = 0; i < 7; i++) {
+    const dia = somarDias(segunda, i);
+    if (feitosSet.has(dia)) dias.push(dia);
+  }
+  return dias;
+}
+
+/**
+ * Modo "semana": como está a semana do dia dado.
+ * Devolve { feitas, meta, batida, extras } (extras = vezes além da meta).
+ */
+export function situacaoDaSemana(participante, feitosSet, iso) {
+  const feitas = feitosDaSemana(feitosSet, segundaDaSemana(iso)).length;
+  const meta = participante.vezes_semana;
+  return { feitas, meta, batida: feitas >= meta, extras: Math.max(0, feitas - meta) };
+}
+
+/**
+ * Sequência atual.
+ * Modo "dias": dias seguidos que valiam e foram feitos. Dias que não valem
+ * não quebram nem contam (nem quando são "dia extra"). Hoje, se ainda não foi
+ * feito, não quebra (o dia não acabou).
+ * Modo "semana": semanas seguidas batendo a meta. A semana atual conta se já
+ * bateu; se ainda não, não quebra (a semana não acabou).
  * feitos: Set de "AAAA-MM-DD".
  */
 export function sequencia(participante, feitos, hoje) {
+  if (ehSemanal(participante)) return sequenciaDeSemanas(participante, feitos, hoje);
   let total = 0;
   let dia = feitos.has(hoje) ? hoje : somarDias(hoje, -1);
   while (dia >= participante.inicio) {
@@ -70,16 +108,52 @@ export function sequencia(participante, feitos, hoje) {
   return total;
 }
 
+function sequenciaDeSemanas(participante, feitos, hoje) {
+  const meta = participante.vezes_semana;
+  let segunda = segundaDaSemana(hoje);
+  let total = 0;
+  if (feitosDaSemana(feitos, segunda).length >= meta) total++;
+  segunda = somarDias(segunda, -7);
+  // Semanas que terminaram antes da entrada no hábito não contam.
+  while (somarDias(segunda, 6) >= participante.inicio) {
+    if (feitosDaSemana(feitos, segunda).length < meta) break;
+    total++;
+    segunda = somarDias(segunda, -7);
+  }
+  return total;
+}
+
 /**
- * Porcentagem do mês = feitos / dias que valiam até hoje.
- * Hoje só entra na conta depois de feito: assim a porcentagem não cai toda
- * manhã só porque o dia ainda está começando.
+ * Semanas (segundas-feiras) que pertencem ao mês: as que têm a quinta-feira
+ * no mês (regra ISO). Assim cada semana conta em um mês só, mesmo quando
+ * atravessa a virada.
+ */
+export function semanasDoMes(mes) {
+  const fim = ultimoDoMes(mes);
+  const semanas = [];
+  for (let seg = segundaDaSemana(mes); seg <= fim; seg = somarDias(seg, 7)) {
+    const quinta = somarDias(seg, 3);
+    if (quinta >= mes && quinta <= fim) semanas.push(seg);
+  }
+  return semanas;
+}
+
+/**
+ * Porcentagem do mês.
+ * Modo "dias": feitos / dias que valiam até hoje. Hoje só entra na conta
+ * depois de feito: assim a porcentagem não cai toda manhã só porque o dia
+ * ainda está começando. Dias extras (feitos em dia que não vale) só são
+ * contados à parte.
+ * Modo "semana": semanas em que a meta foi batida / semanas do mês até agora.
+ * A semana atual só entra quando bater a meta ou terminar; a semana em que a
+ * pessoa entrou no hábito (incompleta) só entra se bateu a meta. Vezes além
+ * da meta são extras.
  * mes: "AAAA-MM-01". Para meses passados, conta o mês inteiro.
- * Dias extras (feitos em dia que não vale) só são contados à parte: não
- * entram na porcentagem.
- * Devolve { feitos, valiam, porcentagem, extras } (porcentagem null se nenhum dia valia).
+ * Devolve { feitos, valiam, porcentagem, extras, unidade } (porcentagem null
+ * se nada contava ainda; unidade "dias" ou "semanas").
  */
 export function resumoDoMes(participante, feitosSet, mes, hoje) {
+  if (ehSemanal(participante)) return resumoDoMesEmSemanas(participante, feitosSet, mes, hoje);
   const fim = ultimoDoMes(mes) < hoje ? ultimoDoMes(mes) : hoje;
   let feitos = 0;
   let valiam = 0;
@@ -96,12 +170,44 @@ export function resumoDoMes(participante, feitosSet, mes, hoje) {
       valiam++;
     }
   }
-  return { feitos, valiam, porcentagem: valiam ? Math.round((100 * feitos) / valiam) : null, extras };
+  return { feitos, valiam, porcentagem: valiam ? Math.round((100 * feitos) / valiam) : null, extras, unidade: "dias" };
 }
 
-/** Feito num dia que não estava nos dias escolhidos. */
+function resumoDoMesEmSemanas(participante, feitosSet, mes, hoje) {
+  const meta = participante.vezes_semana;
+  let feitos = 0;
+  let valiam = 0;
+  for (const seg of semanasDoMes(mes)) {
+    const dom = somarDias(seg, 6);
+    if (seg > hoje || dom < participante.inicio) continue;
+    const batida = feitosDaSemana(feitosSet, seg).length >= meta;
+    const terminou = dom < hoje;
+    const completa = seg >= participante.inicio;
+    if (batida) {
+      feitos++;
+      valiam++;
+    } else if (terminou && completa) {
+      valiam++;
+    }
+  }
+  // Extras: feitos no mês além da meta da própria semana.
+  let extras = 0;
+  const fim = ultimoDoMes(mes) < hoje ? ultimoDoMes(mes) : hoje;
+  for (let dia = mes; dia <= fim; dia = somarDias(dia, 1)) {
+    if (ehDiaExtra(participante, dia, feitosSet)) extras++;
+  }
+  return { feitos, valiam, porcentagem: valiam ? Math.round((100 * feitos) / valiam) : null, extras, unidade: "semanas" };
+}
+
+/**
+ * Dia feito que conta como extra.
+ * Modo "dias": feito num dia que não estava nos dias escolhidos.
+ * Modo "semana": feito depois de a meta da semana já ter sido batida.
+ */
 export function ehDiaExtra(participante, iso, feitosSet) {
-  return feitosSet.has(iso) && !participante.dias_semana.includes(diaDaSemana(iso));
+  if (!feitosSet.has(iso)) return false;
+  if (!ehSemanal(participante)) return !participante.dias_semana.includes(diaDaSemana(iso));
+  return feitosDaSemana(feitosSet, segundaDaSemana(iso)).indexOf(iso) >= participante.vezes_semana;
 }
 
 /** Só hoje e ontem podem ser marcados ou desmarcados (regra 5.3). */
@@ -119,6 +225,20 @@ export function descreverDias(dias) {
   if (d === "0,6") return "Fins de semana";
   // Começa na segunda, como as pessoas costumam falar; domingo vai para o fim.
   return [...dias].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((n) => NOMES_CURTOS[n]).join(", ");
+}
+
+/**
+ * "Seg, Qua, Sex" ou "3 vezes por semana · de preferência Seg, Qua, Sex".
+ */
+export function descreverFrequencia(participante) {
+  if (!ehSemanal(participante)) return descreverDias(participante.dias_semana);
+  const n = participante.vezes_semana;
+  const vezes = n === 7 ? "Todos os dias da semana" : `${n} ${n === 1 ? "vez" : "vezes"} por semana`;
+  if (!participante.dias_semana.length) return vezes;
+  // "de preferência fins de semana", mas "de preferência Ter, Qui".
+  const dias = descreverDias(participante.dias_semana);
+  const frase = ["Todos os dias", "Dias de semana", "Fins de semana"].includes(dias) ? dias.toLowerCase() : dias;
+  return `${vezes} · de preferência ${frase}`;
 }
 
 /** "07:00:00" -> "07:00" */

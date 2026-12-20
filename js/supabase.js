@@ -161,7 +161,7 @@ export async function enviarTeste() {
 
 const CAMPOS_HABITO =
   "id, criado_em, criado_por, nome, tipo, ativo, " +
-  "participantes:habito_participantes(usuario_id, criado_em, dias_semana, horario, lembrete, detalhe)";
+  "participantes:habito_participantes(usuario_id, criado_em, frequencia, vezes_semana, dias_semana, horario, lembrete, detalhe)";
 
 /** Todos os hábitos do grupo (ativos e arquivados), com os participantes. */
 export async function carregarHabitos(grupoId) {
@@ -200,7 +200,8 @@ export async function carregarRegistros(habitoIds, desde) {
 
 /**
  * Cria (id nulo) ou edita um hábito. participantes: [{ usuario_id,
- * dias_semana, horario, lembrete, detalhe }]. Devolve o id.
+ * frequencia ("dias" | "semana"), vezes_semana, dias_semana, horario,
+ * lembrete, detalhe }]. Devolve o id.
  */
 export async function salvarHabito({ id, nome, tipo, participantes }) {
   const { data, error } = await supabase.rpc("salvar_habito", {
@@ -260,6 +261,8 @@ const ERROS = [
   [/sem_login/, "Faça login de novo."],
   [/nome_vazio/, "Dê um nome ao hábito."],
   [/dias_vazios/, "Escolha pelo menos um dia da semana."],
+  [/vezes_invalidas/, "Escolha de 1 a 7 vezes por semana."],
+  [/frequencia_invalida/, "Escolha a frequência do hábito."],
   [/so_o_dono_muda_tipo/, "Só quem criou o hábito pode mudar entre “Só meu” e “Nosso”."],
   [/so_o_dono_edita/, "Esse hábito é só do seu par: só ele(a) pode mudar."],
   [/habito_nao_encontrado/, "Não achamos esse hábito. Ele pode ter sido apagado."],

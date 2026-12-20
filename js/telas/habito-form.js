@@ -1,19 +1,25 @@
 // Criar ou editar hábito (seção 4.3): nome, tipo ("Só meu" ou "Nosso") e,
-// para cada participante, dias da semana, horário, lembrete e detalhe.
+// para cada participante, frequência, horário, lembrete e detalhe.
+// Frequência (Etapa 2.1), escolhida por pessoa, inclusive em hábito "Nosso":
+//   "Em dias certos": os dias da semana do hábito;
+//   "Algumas vezes por semana": quantas vezes (1 a 7) e, se quiser, dias
+//   preferidos, que servem só para os lembretes (qualquer dia conta).
 // Num hábito "Nosso", os dois mudam o nome, mas a configuração de cada pessoa
 // só ela mesma muda. Quem cria (ou transforma em "Nosso") preenche a
 // configuração inicial do outro.
 // Os lembretes só começam a ser enviados na Etapa 3; aqui a opção fica salva.
 import { carregarHabito, salvarHabito, definirHabitoAtivo } from "../supabase.js";
-import { horaCurta, descreverDias } from "../habitos-calculo.js";
+import { horaCurta, descreverFrequencia } from "../habitos-calculo.js";
 import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
 import { prepararHabito, nomeDe, linkVoltar } from "./habitos-comum.js";
 
+// Segunda primeiro, como a semana do app (segunda a domingo).
 const DIAS = [
-  [0, "D", "Domingo"], [1, "S", "Segunda"], [2, "T", "Terça"], [3, "Q", "Quarta"],
-  [4, "Q", "Quinta"], [5, "S", "Sexta"], [6, "S", "Sábado"],
+  [1, "S", "Segunda"], [2, "T", "Terça"], [3, "Q", "Quarta"], [4, "Q", "Quinta"],
+  [5, "S", "Sexta"], [6, "S", "Sábado"], [0, "D", "Domingo"],
 ];
 const TODOS_OS_DIAS = [0, 1, 2, 3, 4, 5, 6];
+const VEZES_PADRAO = 3;
 
 export async function mostrar(raiz, ctx, habitoId) {
   const eu = ctx.usuario.id;
@@ -42,14 +48,26 @@ export async function mostrar(raiz, ctx, habitoId) {
   const dono = habito ? habito.criado_por : eu;
   const possoMudarTipo = dono === eu;
 
-  // Configuração de cada pessoa. Guardada aqui para não se perder ao trocar o tipo.
+  // Configuração de cada pessoa. Guardada aqui para não se perder ao trocar o
+  // tipo ou a frequência: "dias" (modo Em dias certos) e "preferidos" (modo
+  // Algumas vezes por semana) ficam separados.
   const config = {};
   for (const m of ctx.grupo.membros) {
     const atual = habito?.participantes.find((p) => p.usuario_id === m.id);
-    config[m.id] = atual
-      ? { dias_semana: [...atual.dias_semana], horario: horaCurta(atual.horario), lembrete: atual.lembrete, detalhe: atual.detalhe ?? "" }
-      : { dias_semana: [...TODOS_OS_DIAS], horario: "", lembrete: false, detalhe: "" };
+    const semanal = atual?.frequencia === "semana";
+    config[m.id] = {
+      frequencia: semanal ? "semana" : "dias",
+      dias: atual && !semanal ? [...atual.dias_semana] : [...TODOS_OS_DIAS],
+      preferidos: semanal ? [...atual.dias_semana] : [],
+      vezes: atual?.vezes_semana ?? VEZES_PADRAO,
+      horario: horaCurta(atual?.horario),
+      lembrete: atual?.lembrete ?? false,
+      detalhe: atual?.detalhe ?? "",
+    };
   }
+  const diasDaConfig = (c) => (c.frequencia === "semana" ? c.preferidos : c.dias);
+  // Lembrete precisa de horário e, no modo semanal, de dias preferidos.
+  const podeTerLembrete = (c) => Boolean(c.horario) && diasDaConfig(c).length > 0;
   let tipo = habito?.tipo ?? "individual";
 
   const voltarPara = habito ? "#/habitos/" + habito.id : "#/habitos";
@@ -101,7 +119,7 @@ export async function mostrar(raiz, ctx, habitoId) {
       ? `Só quem criou o hábito pode mudar isso.`
       : tipo === "individual"
         ? (par ? `${nomePar} vê como você está indo, mas não participa.` : `Quando seu par entrar, vocês também vão poder ter hábitos juntos.`)
-        : `Vocês dois participam, cada um com os próprios dias e horários.`;
+        : `Vocês dois participam, cada um com a própria frequência e horário.`;
     desenharParticipantes();
   }
 
@@ -115,29 +133,58 @@ export async function mostrar(raiz, ctx, habitoId) {
     return id !== eu && Boolean(habito?.participantes.some((p) => p.usuario_id === id));
   }
 
+  function botoesDeDias(lista, selecionados) {
+    return `
+      <div class="dias-botoes">
+        ${DIAS.map(([n, letra, nome]) => `
+          <button type="button" class="dia" data-lista="${lista}" data-dia="${n}" aria-pressed="${selecionados.includes(n)}"
+                  aria-label="${nome}" title="${nome}">${letra}</button>`).join("")}
+      </div>`;
+  }
+
   function blocoParticipante(id, c, titulo) {
     if (soLeitura(id)) {
       const nome = escapar(nomeDe(ctx, id));
-      const agenda = [descreverDias(c.dias_semana), c.horario, c.lembrete ? "lembrete ligado" : ""].filter(Boolean).join(" · ");
+      const frequencia = descreverFrequencia({ frequencia: c.frequencia, vezes_semana: c.vezes, dias_semana: diasDaConfig(c) });
+      const agenda = [frequencia, c.horario, c.lembrete ? "lembrete ligado" : ""].filter(Boolean).join(" · ");
       return `
         <section class="cartao participante so-leitura" data-usuario="${id}">
           ${titulo ? `<h2>${escapar(titulo)}</h2>` : ""}
           ${c.detalhe ? `<p>${escapar(c.detalhe)}</p>` : ""}
           <p class="suave">${escapar(agenda)}</p>
-          <p class="suave dica">Só ${nome} muda os próprios dias, horário, lembrete e detalhe.</p>
+          <p class="suave dica">Só ${nome} muda a própria frequência, horário, lembrete e detalhe.</p>
         </section>`;
     }
+    const semanal = c.frequencia === "semana";
     return `
       <section class="cartao participante" data-usuario="${id}">
         ${titulo ? `<h2>${escapar(titulo)}</h2>` : ""}
-        <fieldset class="dias">
-          <legend>Dias da semana</legend>
-          <div class="dias-botoes">
-            ${DIAS.map(([n, letra, nome]) => `
-              <button type="button" class="dia" data-dia="${n}" aria-pressed="${c.dias_semana.includes(n)}"
-                      aria-label="${nome}" title="${nome}">${letra}</button>`).join("")}
+        <fieldset class="frequencia">
+          <legend>Frequência</legend>
+          <div class="abas">
+            <button type="button" class="opcao-frequencia" data-frequencia="dias" aria-pressed="${!semanal}">Em dias certos</button>
+            <button type="button" class="opcao-frequencia" data-frequencia="semana" aria-pressed="${semanal}">Algumas vezes por semana</button>
           </div>
         </fieldset>
+        ${semanal ? `
+          <fieldset class="vezes">
+            <legend>Quantas vezes por semana</legend>
+            <div class="contador-vezes">
+              <button type="button" class="vezes-botao" data-vezes="-1" aria-label="Uma vez a menos" ${c.vezes <= 1 ? "disabled" : ""}>−</button>
+              <output class="vezes-valor" aria-live="polite">${c.vezes} ${c.vezes === 1 ? "vez" : "vezes"}</output>
+              <button type="button" class="vezes-botao" data-vezes="1" aria-label="Uma vez a mais" ${c.vezes >= 7 ? "disabled" : ""}>+</button>
+            </div>
+            <p class="suave dica">Na semana de segunda a domingo. Qualquer dia conta.</p>
+          </fieldset>
+          <fieldset class="dias">
+            <legend>Dias preferidos <span class="suave">(opcional)</span></legend>
+            ${botoesDeDias("preferidos", c.preferidos)}
+            <p class="suave dica">Servem só para os lembretes. Se fizer em outro dia, conta normalmente.</p>
+          </fieldset>` : `
+          <fieldset class="dias">
+            <legend>Dias da semana</legend>
+            ${botoesDeDias("dias", c.dias)}
+          </fieldset>`}
         <div class="linha-horario">
           <label>Horário <span class="suave">(opcional)</span>
             <input type="time" data-campo="horario" value="${escapar(c.horario)}">
@@ -145,12 +192,16 @@ export async function mostrar(raiz, ctx, habitoId) {
           <button type="button" class="link-botao" data-tirar-horario ${c.horario ? "" : "hidden"}>Tirar horário</button>
         </div>
         <label class="interruptor">
-          <input type="checkbox" data-campo="lembrete" ${c.lembrete && c.horario ? "checked" : ""} ${c.horario ? "" : "disabled"}>
+          <input type="checkbox" data-campo="lembrete" ${c.lembrete && podeTerLembrete(c) ? "checked" : ""} ${podeTerLembrete(c) ? "" : "disabled"}>
           <span>Lembrete no horário</span>
         </label>
-        <p class="suave dica">${c.horario
-          ? "Os lembretes começam a chegar numa próxima atualização do app."
-          : "Escolha um horário para poder ligar o lembrete."}</p>
+        <p class="suave dica">${!c.horario
+          ? "Escolha um horário para poder ligar o lembrete."
+          : !podeTerLembrete(c)
+            ? "Escolha dias preferidos para o lembrete saber quando tocar."
+            : semanal
+              ? "O lembrete toca nos dias preferidos, só se a meta da semana ainda não foi batida. Os lembretes começam a chegar numa próxima atualização do app."
+              : "Os lembretes começam a chegar numa próxima atualização do app."}</p>
         <label>Detalhe <span class="suave">(opcional)</span>
           <input data-campo="detalhe" maxlength="100" placeholder="Ex.: Python — avançado" value="${escapar(c.detalhe)}">
         </label>
@@ -170,8 +221,21 @@ export async function mostrar(raiz, ctx, habitoId) {
     const dia = ev.target.closest("[data-dia]");
     if (dia) {
       const n = Number(dia.dataset.dia);
-      c.dias_semana = c.dias_semana.includes(n) ? c.dias_semana.filter((d) => d !== n) : [...c.dias_semana, n];
-      dia.setAttribute("aria-pressed", String(c.dias_semana.includes(n)));
+      const lista = dia.dataset.lista; // "dias" ou "preferidos"
+      c[lista] = c[lista].includes(n) ? c[lista].filter((d) => d !== n) : [...c[lista], n];
+      // Dias preferidos mudam se o lembrete pode ser ligado: redesenha.
+      if (lista === "preferidos") redesenharBloco(bloco);
+      else dia.setAttribute("aria-pressed", String(c[lista].includes(n)));
+    }
+    const frequencia = ev.target.closest("[data-frequencia]");
+    if (frequencia && frequencia.dataset.frequencia !== c.frequencia) {
+      c.frequencia = frequencia.dataset.frequencia;
+      redesenharBloco(bloco);
+    }
+    const vezes = ev.target.closest("[data-vezes]");
+    if (vezes) {
+      c.vezes = Math.min(7, Math.max(1, c.vezes + Number(vezes.dataset.vezes)));
+      redesenharBloco(bloco);
     }
     if (ev.target.closest("[data-tirar-horario]")) {
       c.horario = "";
@@ -215,19 +279,24 @@ export async function mostrar(raiz, ctx, habitoId) {
       return mensagem($("msg-habito"), "Dê um nome ao hábito.", "erro");
     }
     const ids = participantesDoTipo();
-    const semDias = ids.find((id) => !soLeitura(id) && !config[id].dias_semana.length);
+    const semDias = ids.find((id) => !soLeitura(id) && config[id].frequencia === "dias" && !config[id].dias.length);
     if (semDias) {
       return mensagem($("msg-habito"),
         ids.length > 1 ? `Escolha pelo menos um dia para ${nomeDe(ctx, semDias) === "Você" ? "você" : nomeDe(ctx, semDias)}.` : "Escolha pelo menos um dia da semana.",
         "erro");
     }
-    const participantes = ids.map((id) => ({
-      usuario_id: id,
-      dias_semana: [...config[id].dias_semana].sort((a, b) => a - b),
-      horario: config[id].horario || null,
-      lembrete: Boolean(config[id].horario) && config[id].lembrete,
-      detalhe: config[id].detalhe.trim() || null,
-    }));
+    const participantes = ids.map((id) => {
+      const c = config[id];
+      return {
+        usuario_id: id,
+        frequencia: c.frequencia,
+        vezes_semana: c.frequencia === "semana" ? c.vezes : null,
+        dias_semana: [...diasDaConfig(c)].sort((a, b) => a - b),
+        horario: c.horario || null,
+        lembrete: podeTerLembrete(c) && c.lembrete,
+        detalhe: c.detalhe.trim() || null,
+      };
+    });
 
     comBotaoOcupado($("salvar-habito"), "Salvando…", async () => {
       try {

@@ -420,3 +420,50 @@ legend { font-size: .92rem; font-weight: 500; padding: 0; margin-bottom: .4rem; 
 .ponto.feito { background: var(--ok); }
 .ponto.extra { background: var(--extra); }
 .ponto.valia { border: 1.5px solid var(--borda); }
+
+/* ---- Modo "Algumas vezes por semana" ---- */
+
+.habito-detalhe.contador { font-weight: 600; color: var(--cor-escura); }
+.habito-hoje.meta-feita .habito-detalhe.contador { color: var(--ok); }
+.habito-hoje.meta-feita:not(.feito) .habito-nome { color: var(--ok); }
+.semana-atual { font-weight: 600; color: var(--cor-escura); margin: .2rem 0 0; }
+.semana-atual.ok { color: var(--ok); }
+.calendario.com-semana { grid-template-columns: repeat(7, 1fr) 1.15fr; }
+.semana-cal { display: grid; place-items: center; font-size: .72rem; font-weight: 700; color: var(--suave); border-left: 1px solid var(--borda); }
+.semana-cal.batida { color: var(--ok); font-size: 1rem; }
+.semana-cal.vazio { border-left-color: transparent; }
+.dia-cal.preferido { border-style: dotted; border-color: var(--cor); }
+.ponto.preferido { border: 1.5px dotted var(--cor); }
+
+/* Formulário: escolha da frequência e contador de vezes */
+.opcao-frequencia {
+  flex: 1;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: .6rem .4rem;
+  border: 0;
+  border-radius: .65rem;
+  background: transparent;
+  color: var(--suave);
+  cursor: pointer;
+}
+.opcao-frequencia[aria-pressed="true"] { background: #fff; color: var(--texto); box-shadow: 0 1px 3px rgba(58,42,37,.1); }
+.frequencia .abas { margin-bottom: 0; }
+.contador-vezes { display: flex; align-items: center; gap: 1rem; margin-bottom: .5rem; }
+.vezes-botao {
+  font: inherit;
+  font-size: 1.4rem;
+  line-height: 1;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--borda);
+  background: #fff;
+  color: var(--cor-escura);
+  cursor: pointer;
+}
+.vezes-botao:disabled { opacity: .35; cursor: default; }
+.vezes-valor { font-size: 1.15rem; font-weight: 700; min-width: 5.5rem; text-align: center; }
+.dias-botoes + .dica { margin-top: .5rem; }
