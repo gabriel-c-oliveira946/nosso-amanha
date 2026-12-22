@@ -1,6 +1,6 @@
 // Partes usadas pelas telas Hoje e Hábitos: preparar os dados, marcar como
 // feito e mensagens de incentivo.
-import { marcarFeito, desmarcarFeito } from "../supabase.js";
+import { marcarFeito, desmarcarFeito, enviarAvisosAgora } from "../supabase.js";
 import { dataNoFuso, hojeNoFuso, vale, descreverFrequencia, horaCurta } from "../habitos-calculo.js";
 import { escapar, aviso, sortear } from "../util.js";
 
@@ -88,7 +88,9 @@ export function mensagemDeIncentivo(ctx, { osDoisFizeram = false, extra = false 
  */
 const emAndamento = new Set();
 
-export async function alternarFeito({ ctx, habitoId, data, feitoAgora, aoMudar, osDoisFizeram = false, extra = false, mensagem = null }) {
+// compartilhado: hábito "Nosso". Marcar avisa o par (Etapa 3); aqui só
+// adiantamos o envio, que o banco já colocou na fila.
+export async function alternarFeito({ ctx, habitoId, data, feitoAgora, aoMudar, osDoisFizeram = false, extra = false, mensagem = null, compartilhado = false }) {
   // Toque repetido enquanto o anterior não terminou é ignorado, para os
   // pedidos de marcar e desmarcar nunca chegarem fora de ordem.
   const trava = habitoId + "|" + data;
@@ -100,6 +102,7 @@ export async function alternarFeito({ ctx, habitoId, data, feitoAgora, aoMudar, 
     if (marcar) await marcarFeito(habitoId, data);
     else await desmarcarFeito(habitoId, ctx.usuario.id, data);
     if (marcar) aviso(mensagem ?? mensagemDeIncentivo(ctx, { osDoisFizeram, extra }));
+    if (marcar && compartilhado) enviarAvisosAgora();
     return true;
   } catch (e) {
     aoMudar(feitoAgora);

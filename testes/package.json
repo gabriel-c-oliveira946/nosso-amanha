@@ -3,13 +3,15 @@
   "private": true,
   "description": "Testes do Nosso Amanhã (banco, cálculos e navegador). Veja o README.",
   "scripts": {
-    "banco": "node banco-etapa1.mjs && node banco-etapa2.mjs && node banco-etapa2-1.mjs && node banco-etapa4.mjs && node banco-permissoes.mjs",
+    "banco": "node banco-etapa1.mjs && node banco-etapa2.mjs && node banco-etapa2-1.mjs && node banco-etapa4.mjs && node banco-etapa3.mjs && node banco-permissoes.mjs",
     "calculo": "node calculo-habitos.mjs && node calculo-dinheiro.mjs",
-    "navegador": "node navegador-etapa1.mjs && node navegador-etapa2.mjs && node navegador-etapa2-1.mjs && node navegador-etapa4.mjs",
-    "test": "npm run banco && npm run calculo && npm run navegador"
+    "funcao": "deno test --node-modules-dir=none -A funcao-enviar-lembretes.test.ts",
+    "navegador": "node navegador-etapa1.mjs && node navegador-etapa2.mjs && node navegador-etapa2-1.mjs && node navegador-etapa4.mjs && node navegador-etapa3.mjs",
+    "test": "npm run banco && npm run calculo && npm run funcao && npm run navegador"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "deno": "^2.9.9",
     "puppeteer-core": "^26.3.0"
   }
 }

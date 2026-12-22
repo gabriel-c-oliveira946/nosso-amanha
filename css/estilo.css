@@ -551,4 +551,14 @@ button.gasto { cursor: pointer; }
 .chip[aria-pressed="true"] { background: var(--cor); border-color: var(--cor); color: #fff; }
 #data-gasto { margin: -.4rem 0 .9rem; }
 .dialogo-gasto .linha-botoes { margin-top: .4rem; }
-.link-botao.apagar { display: block; margin: .9rem auto 0; color: var(--erro); }
+.link-botao.apagar, .link-botao.cancelar { display: block; margin: .9rem auto 0; }
+.link-botao.apagar { color: var(--erro); }
+
+/* ---- Etapa 3: lembretes e incentivos ---- */
+.lista-par .habito-texto { flex: 1; min-width: 0; }
+.lista-par .botao-incentivo { margin: 0; flex: none; min-height: 2.3rem; padding: .4rem .75rem; font-size: .84rem; }
+.incentivo-enviado { flex: none; font-size: .82rem; font-weight: 600; color: var(--cor-escura); }
+#lembretes .interruptor { margin-top: .4rem; }
+#lembretes .dica { margin-top: .3rem; }
+#bloco-horario-gastos { margin: .6rem 0 0 2rem; }
+#bloco-horario-gastos input { max-width: 9rem; }

@@ -1,5 +1,7 @@
 // Tela "Ajustes" (seção 4.6): nome e fuso, notificações, ajuda, convite e sair.
-import { salvarPerfil, minhasInscricoes, enviarTeste } from "../supabase.js";
+// Etapa 3: cartão "Lembretes" ("Anotou seus gastos de hoje?" e o aviso de
+// hábito "Nosso" concluído). Os lembretes de cada hábito ficam no hábito.
+import { salvarPerfil, salvarPreferencias, minhasInscricoes, enviarTeste } from "../supabase.js";
 import * as push from "../notificacoes.js";
 import { escapar, mensagem, comBotaoOcupado, FUSOS } from "../util.js";
 import { blocoConvite, ligarBlocoConvite } from "./convite.js";
@@ -42,6 +44,11 @@ const AJUDA = {
     ],
   },
 };
+
+/** "21:00:00" -> "21:00" (o banco guarda com segundos). */
+function horaCurtaAjustes(hora) {
+  return (hora || "21:00").slice(0, 5);
+}
 
 function passoAPasso(tipo) {
   const { passos } = AJUDA[tipo];
@@ -94,6 +101,29 @@ export async function mostrar(raiz, ctx) {
       </details>
     </section>
 
+    <section class="cartao" id="lembretes">
+      <h2>Lembretes</h2>
+      <p id="lembretes-sem-push" class="msg erro" hidden>Ative as notificações acima para receber os lembretes neste aparelho.</p>
+      <label class="interruptor">
+        <input type="checkbox" id="lembrete-gastos" ${ctx.perfil.lembrete_gastos ? "checked" : ""}>
+        <span>“Anotou seus gastos de hoje?”</span>
+      </label>
+      <div id="bloco-horario-gastos" ${ctx.perfil.lembrete_gastos ? "" : "hidden"}>
+        <label>Horário
+          <input type="time" id="horario-gastos" value="${escapar(horaCurtaAjustes(ctx.perfil.lembrete_gastos_horario))}" required>
+        </label>
+      </div>
+      <p class="suave dica">Só chega nos dias em que você ainda não anotou nenhum gasto.</p>
+      ${ctx.parceiro ? `
+        <label class="interruptor">
+          <input type="checkbox" id="avisar-nosso" ${ctx.perfil.avisar_habito_nosso !== false ? "checked" : ""}>
+          <span>Avisar quando ${escapar(ctx.parceiro.nome || "seu par")} concluir um hábito “Nosso”</span>
+        </label>` : ""}
+      <p class="suave dica">O lembrete de cada hábito fica no próprio hábito (Hábitos › Editar).
+      O do dia de guardar fica no Meu plano.</p>
+      <p id="msg-lembretes" class="msg" role="status"></p>
+    </section>
+
     <section class="cartao">
       <h2>${escapar(ctx.grupo.nome)}</h2>
       <ul class="membros">
@@ -130,9 +160,42 @@ export async function mostrar(raiz, ctx) {
     });
   };
 
+  // ---- Lembretes (salvam sozinhos) ----
+  async function salvarLembrete(campos, texto) {
+    mensagem($("msg-lembretes"), "Salvando…");
+    try {
+      ctx.perfil = await salvarPreferencias(ctx.usuario.id, campos);
+      mensagem($("msg-lembretes"), texto, "ok");
+      return true;
+    } catch (e) {
+      mensagem($("msg-lembretes"), e.message, "erro");
+      return false;
+    }
+  }
+  $("lembrete-gastos").onchange = async (ev) => {
+    const ligado = ev.target.checked;
+    $("bloco-horario-gastos").hidden = !ligado;
+    const horario = $("horario-gastos").value || "21:00";
+    const ok = await salvarLembrete({ lembrete_gastos: ligado, lembrete_gastos_horario: horario },
+      ligado ? `Ligado: todo dia às ${horario}, se ainda não anotou nada. ✓` : "Lembrete de gastos desligado.");
+    if (!ok) { ev.target.checked = !ligado; $("bloco-horario-gastos").hidden = ligado; }
+  };
+  $("horario-gastos").onchange = (ev) => {
+    if (!ev.target.value) return mensagem($("msg-lembretes"), "Escolha um horário.", "erro");
+    salvarLembrete({ lembrete_gastos_horario: ev.target.value }, `Horário salvo: ${ev.target.value} ✓`);
+  };
+  if ($("avisar-nosso")) {
+    $("avisar-nosso").onchange = async (ev) => {
+      const ligado = ev.target.checked;
+      const ok = await salvarLembrete({ avisar_habito_nosso: ligado }, ligado ? "Aviso ligado ✓" : "Aviso desligado.");
+      if (!ok) ev.target.checked = !ligado;
+    };
+  }
+
   // ---- Notificações ----
   async function atualizarSituacao() {
     const sit = await push.situacao();
+    $("lembretes-sem-push").hidden = sit === "ativa";
     const [texto, tipo] = TEXTO_SITUACAO[sit];
     $("situacao").textContent = texto;
     $("situacao").className = tipo;

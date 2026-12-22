@@ -42,10 +42,13 @@ export async function sair() {
 
 // ---- Perfil ----
 
+const CAMPOS_PERFIL =
+  "id, nome, fuso_horario, lembrete_gastos, lembrete_gastos_horario, avisar_habito_nosso, dia_deposito";
+
 export async function carregarPerfil(usuarioId) {
   const { data, error } = await supabase
     .from("perfis")
-    .select("id, nome, fuso_horario")
+    .select(CAMPOS_PERFIL)
     .eq("id", usuarioId)
     .single();
   if (error) throw traduzir(error);
@@ -57,7 +60,23 @@ export async function salvarPerfil(usuarioId, { nome, fuso_horario }) {
     .from("perfis")
     .update({ nome, fuso_horario })
     .eq("id", usuarioId)
-    .select("id, nome, fuso_horario")
+    .select(CAMPOS_PERFIL)
+    .single();
+  if (error) throw traduzir(error);
+  return data;
+}
+
+/**
+ * Preferências de lembretes e avisos (Etapa 3). Só os campos passados mudam:
+ * lembrete_gastos, lembrete_gastos_horario ("21:00"), avisar_habito_nosso,
+ * dia_deposito (1 a 31 ou null).
+ */
+export async function salvarPreferencias(usuarioId, campos) {
+  const { data, error } = await supabase
+    .from("perfis")
+    .update(campos)
+    .eq("id", usuarioId)
+    .select(CAMPOS_PERFIL)
     .single();
   if (error) throw traduzir(error);
   return data;
@@ -157,6 +176,15 @@ export async function enviarTeste() {
   return data;
 }
 
+/**
+ * Pede ao servidor para enviar agora o que está na fila (incentivo, hábito
+ * "Nosso" concluído ou criado). Sem isso, o envio sai no minuto seguinte,
+ * pelo cron. Não espera nem mostra erro: é só para adiantar.
+ */
+export function enviarAvisosAgora() {
+  supabase.functions.invoke("enviar-lembretes", { body: {} }).catch(() => {});
+}
+
 // ---- Hábitos ----
 
 const CAMPOS_HABITO =
@@ -226,6 +254,27 @@ export async function marcarFeito(habitoId, data) {
     .from("habito_registros")
     .upsert({ habito_id: habitoId, data }, { onConflict: "habito_id,usuario_id,data", ignoreDuplicates: true });
   if (error) throw traduzirMarcacao(error);
+}
+
+/** Incentivos que eu dei desde uma data (para mostrar "Incentivo enviado"). */
+export async function carregarMeusIncentivos(usuarioId, desde) {
+  const { data, error } = await supabase
+    .from("incentivos")
+    .select("habito_id, para_usuario, data")
+    .eq("de_usuario", usuarioId)
+    .gte("data", desde);
+  if (error) throw traduzir(error);
+  return data;
+}
+
+/** "Dar um incentivo": no máximo 1 por hábito por dia (o banco garante). */
+export async function darIncentivo(habitoId, paraUsuario) {
+  const { error } = await supabase.from("incentivos").insert({ habito_id: habitoId, para_usuario: paraUsuario });
+  if (error) {
+    if (error.code === "23505") throw new Error("Você já mandou um incentivo neste hábito hoje. 💛");
+    throw traduzir(error);
+  }
+  enviarAvisosAgora();
 }
 
 export async function desmarcarFeito(habitoId, usuarioId, data) {

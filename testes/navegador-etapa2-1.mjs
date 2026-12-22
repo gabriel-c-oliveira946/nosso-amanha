@@ -62,6 +62,8 @@ function responderSupabase(url, metodo, corpo, aceita) {
   }
   if (rota === "/rest/v1/grupos") return objeto ? GRUPO : [GRUPO];
   if (rota === "/rest/v1/inscricoes_push") return [];
+  if (rota === "/rest/v1/incentivos") return [];
+  if (rota.startsWith("/functions/v1/enviar-lembretes")) return { notificacoes: 0 };
   if (["/rest/v1/planos_mes", "/rest/v1/gastos_fixos", "/rest/v1/gastos"].includes(rota)) return [];
   if (rota === "/rest/v1/habitos") {
     const id = eqParam(u, "id");

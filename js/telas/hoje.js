@@ -3,18 +3,20 @@
 // Etapa 2.1: hábitos "Algumas vezes por semana" aparecem todo dia, com o
 // contador da semana, e ficam como "meta da semana feita" depois de batida.
 // Etapa 4: cartão "Posso gastar" e botão "+ Gasto" no topo.
-// Caixinha chega na Etapa 5 e o "Dar um incentivo" na 3.
-import { carregarHabitos, carregarRegistros } from "../supabase.js";
+// Etapa 3: "Dar um incentivo" nos hábitos que o par ainda não fez, e
+// #/hoje/gasto (toque no lembrete "Anotou seus gastos de hoje?") abre o + Gasto.
+// Caixinha chega na Etapa 5.
+import { carregarHabitos, carregarRegistros, carregarMeusIncentivos, darIncentivo } from "../supabase.js";
 import {
-  somarDias, vale, horaCurta, ehSemanal, situacaoDaSemana, ehDiaExtra, segundaDaSemana, diaDaSemana,
+  hojeNoFuso, somarDias, vale, horaCurta, ehSemanal, situacaoDaSemana, ehDiaExtra, segundaDaSemana, diaDaSemana,
 } from "../habitos-calculo.js";
-import { escapar, hojePorExtenso, saudacao } from "../util.js";
+import { escapar, hojePorExtenso, saudacao, aviso } from "../util.js";
 import { carregarFinancas, cartaoPossoGastar, abrirDialogoGasto } from "./dinheiro-comum.js";
 import {
   prepararHabito, indiceDeRegistros, chave, etiquetaTipo, alternarFeito, ICONE_CHECK,
 } from "./habitos-comum.js";
 
-export async function mostrar(raiz, ctx) {
+export async function mostrar(raiz, ctx, parametros = []) {
   const fuso = ctx.perfil.fuso_horario;
   const par = ctx.parceiro;
 
@@ -66,16 +68,29 @@ export async function mostrar(raiz, ctx) {
   };
   const financas = desenharFinancas();
   $("mais-gasto").onclick = () => abrirDialogoGasto(ctx, { aoSalvar: desenharFinancas });
+  if (parametros[0] === "gasto") {
+    // Veio do lembrete de gastos: abre o teclado e deixa o endereço normal.
+    history.replaceState(null, "", "#/hoje");
+    abrirDialogoGasto(ctx, { aoSalvar: desenharFinancas });
+  }
 
   let habitos;
   let feitos;
+  let incentivados = new Set(); // "habito|para" com incentivo meu hoje
   try {
     habitos = (await carregarHabitos(ctx.grupo.id)).filter((h) => h.ativo).map((h) => prepararHabito(h, ctx));
     // Desde a segunda-feira da semana de ontem, no fuso de quem estiver mais
     // "atrás": cobre ontem e as duas semanas que o modo semanal pode precisar.
     const segundas = habitos.flatMap((h) => h.participantes.map((p) => segundaDaSemana(somarDias(p.hoje, -1))));
     const desde = segundas.length ? segundas.sort()[0] : "2000-01-01";
-    feitos = indiceDeRegistros(await carregarRegistros(habitos.map((h) => h.id), desde));
+    const meuHoje = hojeNoFuso(fuso);
+    const [registros, incentivos] = await Promise.all([
+      carregarRegistros(habitos.map((h) => h.id), desde),
+      // Se os incentivos não carregarem, os hábitos aparecem mesmo assim.
+      par ? carregarMeusIncentivos(ctx.usuario.id, meuHoje).catch(() => []) : [],
+    ]);
+    feitos = indiceDeRegistros(registros);
+    incentivados = new Set(incentivos.filter((i) => i.data === meuHoje).map((i) => `${i.habito_id}|${i.para_usuario}`));
   } catch (e) {
     $("meus-habitos").innerHTML = `<h2>Meus hábitos de hoje</h2><p class="msg erro">${escapar(e.message)}</p>`;
     if ($("habitos-par")) $("habitos-par").remove();
@@ -84,7 +99,7 @@ export async function mostrar(raiz, ctx) {
 
   desenharMeus($("meus-habitos"), ctx, habitos, feitos);
   desenharOntem($("ontem"), ctx, habitos, feitos);
-  if (par) desenharDoPar($("habitos-par"), ctx, par, habitos, feitos);
+  if (par) desenharDoPar($("habitos-par"), ctx, par, habitos, feitos, incentivados);
   await financas;
 }
 
@@ -168,6 +183,7 @@ function desenharMeus(caixa, ctx, habitos, feitos) {
       ctx,
       habitoId: h.id,
       data,
+      compartilhado: h.tipo === "compartilhado",
       feitoAgora: antes.feito,
       extra: antes.extra,
       mensagem: bateMeta ? "Meta da semana batida! 🎉" : null,
@@ -268,7 +284,7 @@ function desenharOntem(caixa, ctx, habitos, feitos) {
 
 // ---- Hábitos de hoje do par ----
 
-function desenharDoPar(caixa, ctx, par, habitos, feitos) {
+function desenharDoPar(caixa, ctx, par, habitos, feitos, incentivados) {
   const nome = escapar(par.nome || "seu par");
   const titulo = `<h2>Hábitos de hoje de ${nome}</h2>`;
   const doPar = habitos
@@ -316,6 +332,33 @@ function desenharDoPar(caixa, ctx, par, habitos, feitos) {
             <span class="habito-nome">${escapar(h.nome)} ${etiquetaTipo(h)}${e.feito && e.extra ? " " + etiquetaExtra(e.semanal) : ""}</span>
             <span class="habito-detalhe">${escapar(situacao(e))}${p.detalhe ? " · " + escapar(p.detalhe) : ""}</span>
           </a>
+          ${emDia ? "" : botaoIncentivo(h, par, incentivados)}
         </li>`).join("")}
     </ul>`;
+
+  // "Dar um incentivo" (seção 4.2): no máximo 1 por hábito por dia.
+  caixa.onclick = (ev) => {
+    const botao = ev.target.closest("[data-incentivo]");
+    if (!botao || botao.disabled) return;
+    const h = habitos.find((x) => x.id === botao.dataset.incentivo);
+    botao.disabled = true;
+    botao.textContent = "Enviando…";
+    darIncentivo(h.id, par.id)
+      .then(() => {
+        incentivados.add(`${h.id}|${par.id}`);
+        aviso(`Incentivo enviado para ${par.nome || "seu par"} 💛`);
+      })
+      .catch((e) => {
+        if (/já mandou/.test(e.message)) incentivados.add(`${h.id}|${par.id}`);
+        aviso(e.message, incentivados.has(`${h.id}|${par.id}`) ? "" : "erro");
+      })
+      .finally(() => { botao.outerHTML = botaoIncentivo(h, par, incentivados); });
+  };
+}
+
+function botaoIncentivo(h, par, incentivados) {
+  return incentivados.has(`${h.id}|${par.id}`)
+    ? `<span class="incentivo-enviado">Incentivo enviado 💛</span>`
+    : `<button class="botao secundario pequeno botao-incentivo" data-incentivo="${h.id}"
+         aria-label="Dar um incentivo para ${escapar(par.nome || "seu par")} em ${escapar(h.nome)}">Dar um incentivo</button>`;
 }

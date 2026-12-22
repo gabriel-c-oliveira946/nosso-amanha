@@ -7,8 +7,8 @@
 // Num hábito "Nosso", os dois mudam o nome, mas a configuração de cada pessoa
 // só ela mesma muda. Quem cria (ou transforma em "Nosso") preenche a
 // configuração inicial do outro.
-// Os lembretes só começam a ser enviados na Etapa 3; aqui a opção fica salva.
-import { carregarHabito, salvarHabito, definirHabitoAtivo } from "../supabase.js";
+// Os lembretes são enviados pelo servidor (Etapa 3: enviar-lembretes).
+import { carregarHabito, salvarHabito, definirHabitoAtivo, enviarAvisosAgora } from "../supabase.js";
 import { horaCurta, descreverFrequencia } from "../habitos-calculo.js";
 import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
 import { prepararHabito, nomeDe, linkVoltar } from "./habitos-comum.js";
@@ -200,8 +200,8 @@ export async function mostrar(raiz, ctx, habitoId) {
           : !podeTerLembrete(c)
             ? "Escolha dias preferidos para o lembrete saber quando tocar."
             : semanal
-              ? "O lembrete toca nos dias preferidos, só se a meta da semana ainda não foi batida. Os lembretes começam a chegar numa próxima atualização do app."
-              : "Os lembretes começam a chegar numa próxima atualização do app."}</p>
+              ? "O lembrete toca nos dias preferidos, só se a meta da semana ainda não foi batida."
+              : "O lembrete toca no horário, só se ainda não tiver feito."}</p>
         <label>Detalhe <span class="suave">(opcional)</span>
           <input data-campo="detalhe" maxlength="100" placeholder="Ex.: Python — avançado" value="${escapar(c.detalhe)}">
         </label>
@@ -302,6 +302,8 @@ export async function mostrar(raiz, ctx, habitoId) {
       try {
         const id = await salvarHabito({ id: habito?.id, nome, tipo, participantes });
         aviso(habito ? "Hábito atualizado ✓" : "Hábito criado! 🌱");
+        // Hábito "Nosso" novo (ou que virou "Nosso") avisa o par: adianta o envio.
+        if (tipo === "compartilhado") enviarAvisosAgora();
         // replace: o botão Voltar do celular não volta para o formulário.
         location.replace(habito ? "#/habitos/" + id : "#/habitos");
       } catch (e) {

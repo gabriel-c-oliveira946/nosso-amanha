@@ -10,7 +10,7 @@ const base = process.argv[2] ?? fileURLToPath(new URL("../supabase/migrations", 
 const pular = process.argv[3];
 const db = new PGlite();
 await db.exec(`
-  create role anon nologin; create role authenticated nologin;
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
   create schema auth;
   create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}');
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('teste.uid', true), '')::uuid $$;
@@ -107,9 +107,25 @@ confere("salvarInscricao (upsert) cria", await postgrest(G, { tabela: "inscricoe
 confere("salvarInscricao (upsert) de novo atualiza", await postgrest(G, { tabela: "inscricoes_push", metodo: "upsert", corpo: { ...insc, aparelho: "Android 2" }, alvo: "endpoint" }));
 const hab = (await como(G, "select public.salvar_habito(null, 'Ler', 'individual', $1::jsonb) as id",
   [JSON.stringify([{ usuario_id: G, dias_semana: [0, 1, 2, 3, 4, 5, 6], horario: null, lembrete: false, detalhe: null }])]))[0]?.id;
-const reg = { habito_id: hab, data: "2026-12-20" };
+const hoje = (await como(G, "select public.hoje_para_mim()::text as d"))[0].d; // só hoje ou ontem são aceitos
+const reg = { habito_id: hab, data: hoje };
 confere("marcar hábito (upsert ignoreDuplicates)", await postgrest(G, { tabela: "habito_registros", metodo: "upsert", ignorar: true, corpo: reg, alvo: "habito_id, usuario_id, data" }));
 confere("marcar o mesmo dia de novo não dá erro", await postgrest(G, { tabela: "habito_registros", metodo: "upsert", ignorar: true, corpo: reg, alvo: "habito_id, usuario_id, data" }));
+
+// ---- Etapa 3: preferências, incentivo e hábito "Nosso" (que dispara avisos) ----
+const PERFIL = "id, nome, fuso_horario, lembrete_gastos, lembrete_gastos_horario, avisar_habito_nosso, dia_deposito";
+confere("salvarPreferencias (update lembrete de gastos)", await postgrest(G, { tabela: "perfis", metodo: "update", corpo: { lembrete_gastos: true, lembrete_gastos_horario: "21:30" }, id: G, retorno: PERFIL }), (r) => r[0]?.lembrete_gastos === true);
+confere("salvarPreferencias (update aviso de hábito Nosso)", await postgrest(G, { tabela: "perfis", metodo: "update", corpo: { avisar_habito_nosso: false }, id: G, retorno: PERFIL }), (r) => r[0]?.avisar_habito_nosso === false);
+confere("salvarPreferencias (update dia de guardar)", await postgrest(G, { tabela: "perfis", metodo: "update", corpo: { dia_deposito: 25 }, id: G, retorno: PERFIL }), (r) => r[0]?.dia_deposito === 25);
+confere("salvarPerfil continua (nome e fuso)", await postgrest(G, { tabela: "perfis", metodo: "update", corpo: { nome: "Gabriel", fuso_horario: "America/Bahia" }, id: G, retorno: PERFIL }), (r) => r[0]?.nome === "Gabriel");
+const nosso = (await como(G, "select public.salvar_habito(null, 'Correr', 'compartilhado', $1::jsonb) as id", [JSON.stringify([G, A].map((u) =>
+  ({ usuario_id: u, dias_semana: [0, 1, 2, 3, 4, 5, 6], horario: null, lembrete: false, detalhe: null })))]));
+confere("criar hábito Nosso (o gatilho avisa a Ana sem erro de permissão)", nosso, (r) => !!r[0]?.id);
+const correr = nosso[0]?.id;
+confere("darIncentivo (insert habito_id, para_usuario)", await postgrest(G, { tabela: "incentivos", metodo: "insert", corpo: { habito_id: correr, para_usuario: A } }));
+const hojeAna = (await como(A, "select public.hoje_para_mim()::text as d"))[0].d;
+confere("marcar hábito Nosso (o gatilho avisa o par sem erro de permissão)", await postgrest(A, { tabela: "habito_registros", metodo: "upsert", ignorar: true, corpo: { habito_id: correr, data: hojeAna }, alvo: "habito_id, usuario_id, data" }));
+confere("carregarMeusIncentivos (select)", await como(G, "select habito_id, para_usuario, data from public.incentivos where de_usuario = $1", [G]), (r) => r.length === 1);
 
 // ---- o que deve continuar proibido ----
 const negado = async (nome, sql, params) => {

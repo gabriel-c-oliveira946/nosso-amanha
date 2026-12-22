@@ -200,6 +200,7 @@ export async function mostrar(raiz, ctx, habitoId) {
       ctx,
       habitoId: habito.id,
       data,
+      compartilhado: habito.tipo === "compartilhado",
       feitoAgora: feitos.has(data),
       osDoisFizeram: data === habito.meu.hoje && outros.length > 0
         && outros.every((p) => feitosPorPessoa.get(p.usuario_id).has(data)),

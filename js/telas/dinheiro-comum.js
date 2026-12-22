@@ -124,11 +124,17 @@ export function abrirDialogoGasto(ctx, { gasto = null, aoSalvar = () => {} } = {
       <input type="date" id="data-gasto" value="${data}" max="${hoje}" ${tipoData === "outro" ? "" : "hidden"}>
 
       <p class="msg" id="msg-gasto" role="status"></p>
-      <div class="linha-botoes">
-        <button type="button" class="botao secundario" id="cancelar-gasto">Cancelar</button>
-        <button type="submit" class="botao" id="salvar-gasto">Salvar</button>
-      </div>
-      ${gasto ? `<button type="button" class="link-botao apagar" id="apagar-gasto">Apagar este gasto</button>` : ""}
+      ${gasto ? `
+        <div class="linha-botoes">
+          <button type="button" class="botao secundario" id="cancelar-gasto">Cancelar</button>
+          <button type="submit" class="botao" id="salvar-gasto">Salvar</button>
+        </div>
+        <button type="button" class="link-botao apagar" id="apagar-gasto">Apagar este gasto</button>` : `
+        <div class="linha-botoes">
+          <button type="button" class="botao secundario" id="salvar-outro">Salvar e anotar outro</button>
+          <button type="submit" class="botao" id="salvar-gasto">Salvar</button>
+        </div>
+        <button type="button" class="link-botao cancelar" id="cancelar-gasto">Cancelar</button>`}
     </form>`;
   document.body.append(dialogo);
   const $ = (id) => dialogo.querySelector("#" + id);
@@ -171,21 +177,36 @@ export function abrirDialogoGasto(ctx, { gasto = null, aoSalvar = () => {} } = {
   $("cancelar-gasto").onclick = fechar;
   dialogo.addEventListener("cancel", () => setTimeout(() => dialogo.remove(), 0));
 
-  dialogo.querySelector("form").onsubmit = (ev) => {
-    ev.preventDefault();
+  // "Salvar e anotar outro" (seção 4.2): limpa valor, categoria e descrição,
+  // mantém a data escolhida e deixa a janela aberta para o próximo.
+  let anotados = 0;
+  const salvar = (outro) => {
     if (valor <= 0) return mensagem($("msg-gasto"), "Digite o valor do gasto.", "erro");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return mensagem($("msg-gasto"), "Escolha a data do gasto.", "erro");
-    comBotaoOcupado($("salvar-gasto"), "Salvando…", async () => {
+    const botao = outro ? $("salvar-outro") : $("salvar-gasto");
+    comBotaoOcupado(botao, "Salvando…", async () => {
       try {
         await salvarGasto({ id: gasto?.id, valor: reais(valor), categoria, descricao: $("descricao-gasto").value.trim(), data });
+        aoSalvar();
+        if (outro) {
+          anotados++;
+          mensagem($("msg-gasto"), `Anotado: ${formatarReais(valor)} ✓ ${anotados > 1 ? `(${anotados} até agora) ` : ""}Pode digitar o próximo.`, "ok");
+          valor = 0;
+          atualizarVisor();
+          categoria = null;
+          for (const c of $("categorias").children) c.setAttribute("aria-pressed", "false");
+          $("descricao-gasto").value = "";
+          return;
+        }
         fechar();
         aviso(gasto ? "Gasto atualizado ✓" : `Anotado: ${formatarReais(valor)} ✓`);
-        aoSalvar();
       } catch (e) {
         mensagem($("msg-gasto"), e.message, "erro");
       }
     });
   };
+  dialogo.querySelector("form").onsubmit = (ev) => { ev.preventDefault(); salvar(false); };
+  if (!gasto) $("salvar-outro").onclick = () => salvar(true);
 
   if (gasto) {
     $("apagar-gasto").onclick = () => {

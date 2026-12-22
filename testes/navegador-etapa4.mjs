@@ -73,7 +73,8 @@ function responder(url, metodo, corpo, aceita, prefer) {
     ];
   }
   if (rota === "/rest/v1/grupos") return umOuLista([GRUPO]);
-  if (rota === "/rest/v1/inscricoes_push" || rota === "/rest/v1/habitos" || rota === "/rest/v1/habito_registros") return umOuLista([]);
+  if (["/rest/v1/inscricoes_push", "/rest/v1/habitos", "/rest/v1/habito_registros", "/rest/v1/incentivos"].includes(rota)) return umOuLista([]);
+  if (rota.startsWith("/functions/v1/enviar-lembretes")) return { notificacoes: 0 };
 
   const tabelas = { "/rest/v1/planos_mes": "planos", "/rest/v1/gastos_fixos": "fixos", "/rest/v1/gastos": "gastos" };
   const nome = tabelas[rota];

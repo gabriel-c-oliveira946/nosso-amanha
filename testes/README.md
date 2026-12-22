@@ -4,7 +4,8 @@ Os testes rodam no computador, sem tocar no Supabase de verdade.
 
 ## Preparar (uma vez)
 
-Precisa do Node 20 ou mais novo. Dentro desta pasta:
+Precisa do Node 20 ou mais novo. Dentro desta pasta (instala também o Deno,
+usado no teste da Edge Function):
 
 ```
 npm install
@@ -21,6 +22,7 @@ outro lugar, defina a variável `CHROME` com o caminho.
 | `npm test` | Roda tudo, na ordem abaixo, e para no primeiro erro |
 | `npm run banco` | Só os testes do banco |
 | `npm run calculo` | Só os testes de cálculo |
+| `npm run funcao` | Só o teste da Edge Function `enviar-lembretes` (Deno) |
 | `npm run navegador` | Só os testes no navegador |
 | `node <arquivo>.mjs` | Um teste sozinho |
 
@@ -39,10 +41,13 @@ Supabase. Testam RLS, permissões e funções como cada pessoa logada.
 | `banco-etapa2.mjs` | Hábitos, participantes e registros |
 | `banco-etapa2-1.mjs` | Frequência "Algumas vezes por semana" |
 | `banco-etapa4.mjs` | Plano do mês, gastos fixos e gastos |
+| `banco-etapa3.mjs` | Lembretes (horário, fuso, modo semanal, gastos, dia de guardar), incentivos, avisos de hábito "Nosso" e a fila de envio |
 | `banco-permissoes.mjs` | Cada gravação do app com o SQL que o PostgREST gera (upsert, insert, update, delete) |
 
-`banco-permissoes.mjs` carrega todas as migrações da pasta. Para ver um erro
-que uma migração corrige, pule essa migração:
+`banco-etapa3.mjs` e `banco-permissoes.mjs` carregam todas as migrações da
+pasta (os outros têm a lista fixa da própria etapa). A base comum dos testes
+novos está em `_banco.mjs`. Para ver o erro que uma migração corrige, rode
+`banco-permissoes.mjs` pulando essa migração:
 
 ```
 node banco-permissoes.mjs ../supabase/migrations 20261221000000_etapa4_1_permissao_plano.sql
@@ -54,6 +59,13 @@ Testam as contas do app direto em `../js`:
 
 - `calculo-habitos.mjs`: dias, semanas, sequência e porcentagem.
 - `calculo-dinheiro.mjs`: centavos, formato em reais e "Posso gastar".
+
+### Edge Function (`funcao-enviar-lembretes.test.ts`)
+
+Roda no Deno a lógica de envio da função `enviar-lembretes`, com o banco e o
+push falsos: envia para todos os aparelhos, TTL e `urgency: high`, apaga a
+inscrição que deu 404/410 e anota os erros. Na primeira vez, o Deno baixa os
+pacotes `npm:` que a função usa (precisa de internet).
 
 ### Navegador (`navegador-*.mjs`)
 
@@ -67,5 +79,6 @@ Abrem o app no Chrome sem janela, num celular simulado, com o Supabase falso
 | `navegador-etapa2.mjs` | Hábitos: criar, marcar, dia extra, detalhe |
 | `navegador-etapa2-1.mjs` | Modo semanal (relógio fixo) |
 | `navegador-etapa4.mjs` | "Posso gastar", "+ Gasto", plano e gastos fixos (relógio fixo em 20/12/2026) |
+| `navegador-etapa3.mjs` | "Dar um incentivo", aviso ao marcar hábito "Nosso", "Salvar e anotar outro", lembretes nos Ajustes e "Dia de guardar" (relógio fixo em 22/12/2026) |
 
 Usam a porta 8899; não rode dois ao mesmo tempo.

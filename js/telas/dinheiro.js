@@ -5,7 +5,7 @@
 // Cada um anota os próprios gastos e tem o próprio plano, mas os dois veem
 // tudo um do outro, só para leitura: o seletor "Eu / <par>" troca de quem são
 // os dados mostrados. O banco também impede editar os dados do outro.
-import { salvarPlano, salvarFixo, apagarFixo } from "../supabase.js";
+import { salvarPlano, salvarFixo, apagarFixo, salvarPreferencias } from "../supabase.js";
 import {
   formatarReais, formatarNumero, lerReais, lerPorcentagem, reais, centavos,
   promessaCentavos, totaisPorCategoria, nomeDoMes,
@@ -181,10 +181,37 @@ function mostrarPlano(raiz, ctx, d, recarregar) {
       <p class="msg" id="msg-plano" role="status"></p>
     </form>
 
-    ${blocoFixos(d, true)}`;
+    ${blocoFixos(d, true)}
+
+    <section class="cartao" id="dia-de-guardar">
+      <h2>Dia de guardar</h2>
+      <label>Dia do mês em que costumo guardar
+        <select id="dia-deposito">
+          <option value="">Não quero lembrete</option>
+          ${Array.from({ length: 31 }, (_, i) => i + 1).map((n) =>
+            `<option value="${n}" ${ctx.perfil.dia_deposito === n ? "selected" : ""}>Dia ${n}</option>`).join("")}
+        </select>
+      </label>
+      <p class="suave dica">Nesse dia, às 10h, chega a notificação “Hoje é dia de guardar para o nosso amanhã”.
+      Se o mês não tiver esse dia (29, 30 ou 31), ela chega no último dia do mês.</p>
+      <p class="msg" id="msg-deposito" role="status"></p>
+    </section>`;
 
   const $ = (id) => raiz.querySelector("#" + id);
   let tipoPromessa = tipo;
+
+  // Dia de guardar (seção 4.5): salva sozinho ao escolher.
+  $("dia-deposito").onchange = async (ev) => {
+    const dia = ev.target.value ? Number(ev.target.value) : null;
+    mensagem($("msg-deposito"), "Salvando…");
+    try {
+      ctx.perfil = await salvarPreferencias(ctx.usuario.id, { dia_deposito: dia });
+      mensagem($("msg-deposito"), dia ? `Combinado: lembrete todo dia ${dia}. ✓` : "Lembrete desligado.", "ok");
+    } catch (e) {
+      ev.target.value = ctx.perfil.dia_deposito ?? "";
+      mensagem($("msg-deposito"), e.message, "erro");
+    }
+  };
 
   function lerFormulario() {
     const renda = lerReais($("renda").value);
