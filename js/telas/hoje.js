@@ -6,14 +6,15 @@
 // Etapa 3: "Dar um incentivo" nos hábitos que o par ainda não fez, e
 // #/hoje/gasto (toque no lembrete "Anotou seus gastos de hoje?") abre o + Gasto.
 // Caixinha chega na Etapa 5.
-import { carregarHabitos, carregarRegistros, carregarMeusIncentivos, darIncentivo } from "../supabase.js";
+import { carregarHabitos, carregarRegistros } from "../supabase.js";
 import {
-  hojeNoFuso, somarDias, vale, horaCurta, ehSemanal, situacaoDaSemana, ehDiaExtra, segundaDaSemana, diaDaSemana,
+  somarDias, vale, horaCurta, ehSemanal, situacaoDaSemana, ehDiaExtra, segundaDaSemana, diaDaSemana,
 } from "../habitos-calculo.js";
-import { escapar, hojePorExtenso, saudacao, aviso } from "../util.js";
+import { escapar, hojePorExtenso, saudacao } from "../util.js";
 import { carregarFinancas, cartaoPossoGastar, abrirDialogoGasto } from "./dinheiro-comum.js";
 import {
   prepararHabito, indiceDeRegistros, chave, etiquetaTipo, alternarFeito, ICONE_CHECK,
+  datasFeitas, pendenteHoje, carregarIncentivadosHoje, botaoIncentivo, ligarIncentivos,
 } from "./habitos-comum.js";
 
 export async function mostrar(raiz, ctx, parametros = []) {
@@ -83,14 +84,13 @@ export async function mostrar(raiz, ctx, parametros = []) {
     // "atrás": cobre ontem e as duas semanas que o modo semanal pode precisar.
     const segundas = habitos.flatMap((h) => h.participantes.map((p) => segundaDaSemana(somarDias(p.hoje, -1))));
     const desde = segundas.length ? segundas.sort()[0] : "2000-01-01";
-    const meuHoje = hojeNoFuso(fuso);
-    const [registros, incentivos] = await Promise.all([
+    // Se os incentivos não carregarem, os hábitos aparecem mesmo assim (vazio).
+    const [registros, jaIncentivados] = await Promise.all([
       carregarRegistros(habitos.map((h) => h.id), desde),
-      // Se os incentivos não carregarem, os hábitos aparecem mesmo assim.
-      par ? carregarMeusIncentivos(ctx.usuario.id, meuHoje).catch(() => []) : [],
+      par ? carregarIncentivadosHoje(ctx) : new Set(),
     ]);
     feitos = indiceDeRegistros(registros);
-    incentivados = new Set(incentivos.filter((i) => i.data === meuHoje).map((i) => `${i.habito_id}|${i.para_usuario}`));
+    incentivados = jaIncentivados;
   } catch (e) {
     $("meus-habitos").innerHTML = `<h2>Meus hábitos de hoje</h2><p class="msg erro">${escapar(e.message)}</p>`;
     if ($("habitos-par")) $("habitos-par").remove();
@@ -105,13 +105,6 @@ export async function mostrar(raiz, ctx, parametros = []) {
 
 // ---- Como está o hábito hoje para uma pessoa ----
 
-/** Datas ("AAAA-MM-DD") feitas por uma pessoa num hábito. */
-function datasFeitas(feitos, habitoId, usuarioId) {
-  const prefixo = `${habitoId}|${usuarioId}|`;
-  const datas = new Set();
-  for (const k of feitos) if (k.startsWith(prefixo)) datas.add(k.slice(prefixo.length));
-  return datas;
-}
 
 /**
  * { feito, semanal, extra, feitas, meta, batida, extras }
@@ -332,33 +325,17 @@ function desenharDoPar(caixa, ctx, par, habitos, feitos, incentivados) {
             <span class="habito-nome">${escapar(h.nome)} ${etiquetaTipo(h)}${e.feito && e.extra ? " " + etiquetaExtra(e.semanal) : ""}</span>
             <span class="habito-detalhe">${escapar(situacao(e))}${p.detalhe ? " · " + escapar(p.detalhe) : ""}</span>
           </a>
-          ${emDia ? "" : botaoIncentivo(h, par, incentivados)}
+          ${pendenteHoje(p, datasFeitas(feitos, h.id, p.usuario_id)) ? botaoIncentivo(h, { id: par.id, nome: par.nome }, incentivados) : ""}
         </li>`).join("")}
     </ul>`;
 
   // "Dar um incentivo" (seção 4.2): no máximo 1 por hábito por dia.
-  caixa.onclick = (ev) => {
-    const botao = ev.target.closest("[data-incentivo]");
-    if (!botao || botao.disabled) return;
-    const h = habitos.find((x) => x.id === botao.dataset.incentivo);
-    botao.disabled = true;
-    botao.textContent = "Enviando…";
-    darIncentivo(h.id, par.id)
-      .then(() => {
-        incentivados.add(`${h.id}|${par.id}`);
-        aviso(`Incentivo enviado para ${par.nome || "seu par"} 💛`);
-      })
-      .catch((e) => {
-        if (/já mandou/.test(e.message)) incentivados.add(`${h.id}|${par.id}`);
-        aviso(e.message, incentivados.has(`${h.id}|${par.id}`) ? "" : "erro");
-      })
-      .finally(() => { botao.outerHTML = botaoIncentivo(h, par, incentivados); });
-  };
-}
-
-function botaoIncentivo(h, par, incentivados) {
-  return incentivados.has(`${h.id}|${par.id}`)
-    ? `<span class="incentivo-enviado">Incentivo enviado 💛</span>`
-    : `<button class="botao secundario pequeno botao-incentivo" data-incentivo="${h.id}"
-         aria-label="Dar um incentivo para ${escapar(par.nome || "seu par")} em ${escapar(h.nome)}">Dar um incentivo</button>`;
+  if (!caixa.dataset.incentivos) {
+    caixa.dataset.incentivos = "1";
+    ligarIncentivos(caixa, {
+      incentivados,
+      acharHabito: (id) => habitos.find((x) => x.id === id),
+      acharPessoa: () => ({ id: par.id, nome: par.nome }),
+    });
+  }
 }

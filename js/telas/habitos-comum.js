@@ -1,7 +1,9 @@
 // Partes usadas pelas telas Hoje e Hábitos: preparar os dados, marcar como
-// feito e mensagens de incentivo.
-import { marcarFeito, desmarcarFeito, enviarAvisosAgora } from "../supabase.js";
-import { dataNoFuso, hojeNoFuso, vale, descreverFrequencia, horaCurta } from "../habitos-calculo.js";
+// feito, mensagens de incentivo e o botão "Dar um incentivo".
+import { marcarFeito, desmarcarFeito, enviarAvisosAgora, carregarMeusIncentivos, darIncentivo } from "../supabase.js";
+import {
+  dataNoFuso, hojeNoFuso, vale, descreverFrequencia, horaCurta, ehSemanal, situacaoDaSemana,
+} from "../habitos-calculo.js";
 import { escapar, aviso, sortear } from "../util.js";
 
 /** Nome de uma pessoa do grupo como aparece nas telas. */
@@ -47,6 +49,26 @@ export function indiceDeRegistros(registros) {
   return new Set(registros.map((r) => `${r.habito_id}|${r.usuario_id}|${r.data}`));
 }
 export const chave = (habitoId, usuarioId, data) => `${habitoId}|${usuarioId}|${data}`;
+
+/** Datas ("AAAA-MM-DD") feitas por uma pessoa num hábito, a partir do índice. */
+export function datasFeitas(feitos, habitoId, usuarioId) {
+  const prefixo = `${habitoId}|${usuarioId}|`;
+  const datas = new Set();
+  for (const k of feitos) if (k.startsWith(prefixo)) datas.add(k.slice(prefixo.length));
+  return datas;
+}
+
+/**
+ * A pessoa ainda tem o hábito para fazer hoje? (é quando cabe um incentivo)
+ *   modo "dias": hoje é dia do hábito e ela não marcou;
+ *   modo "semana": ela não marcou hoje e a meta da semana não foi batida.
+ * datas: Set das datas feitas por ela (precisa cobrir a semana atual).
+ */
+export function pendenteHoje(p, datas) {
+  if (p.inicio > p.hoje || datas.has(p.hoje)) return false;
+  if (ehSemanal(p)) return !situacaoDaSemana(p, datas, p.hoje).batida;
+  return vale(p, p.hoje);
+}
 
 /** "Seg, Qua, Sex · 07:00" ou "3 vezes por semana · de preferência Seg, Qua · 07:00" */
 export function resumoDaAgenda(p) {
@@ -111,6 +133,67 @@ export async function alternarFeito({ ctx, habitoId, data, feitoAgora, aoMudar, 
   } finally {
     emAndamento.delete(trava);
   }
+}
+
+// ---- "Dar um incentivo" (seção 4.2): no máximo 1 por hábito por dia ----
+
+const chaveIncentivo = (habitoId, paraId) => `${habitoId}|${paraId}`;
+
+/** Set "habito|para" dos incentivos que eu já dei hoje. Se falhar, vazio. */
+export async function carregarIncentivadosHoje(ctx) {
+  const hoje = hojeNoFuso(ctx.perfil.fuso_horario);
+  try {
+    const lista = await carregarMeusIncentivos(ctx.usuario.id, hoje);
+    return new Set(lista.filter((i) => i.data === hoje).map((i) => chaveIncentivo(i.habito_id, i.para_usuario)));
+  } catch {
+    return new Set();
+  }
+}
+
+const ICONE_CORACAO = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>`;
+
+/**
+ * O botão (ou "Incentivo enviado") para um hábito da pessoa `para`.
+ * compacto: só o ícone de coração (lista de Hábitos).
+ */
+export function botaoIncentivo(habito, para, incentivados, { compacto = false } = {}) {
+  const nome = escapar(para.nome || "seu par");
+  if (incentivados.has(chaveIncentivo(habito.id, para.id))) {
+    return compacto
+      ? `<span class="coracao enviado" role="img" aria-label="Incentivo enviado para ${nome} hoje" title="Incentivo enviado">${ICONE_CORACAO}</span>`
+      : `<span class="incentivo-enviado">Incentivo enviado 💛</span>`;
+  }
+  const rotulo = `Dar um incentivo para ${nome} em ${escapar(habito.nome)}`;
+  return compacto
+    ? `<button class="coracao" data-incentivo="${habito.id}" data-para="${para.id}" aria-label="${rotulo}" title="Dar um incentivo">${ICONE_CORACAO}</button>`
+    : `<button class="botao secundario pequeno botao-incentivo" data-incentivo="${habito.id}" data-para="${para.id}" aria-label="${rotulo}">Dar um incentivo</button>`;
+}
+
+/**
+ * Liga os botões de incentivo dentro de `caixa` (um ouvinte só, que funciona
+ * mesmo depois de redesenhar). acharHabito(id) devolve o hábito; acharPessoa(id), a pessoa.
+ */
+export function ligarIncentivos(caixa, { incentivados, acharHabito, acharPessoa, compacto = false }) {
+  caixa.addEventListener("click", (ev) => {
+    const botao = ev.target.closest("[data-incentivo]");
+    if (!botao || botao.disabled) return;
+    ev.preventDefault();
+    const habito = acharHabito(botao.dataset.incentivo);
+    const para = acharPessoa(botao.dataset.para);
+    const k = chaveIncentivo(habito.id, para.id);
+    botao.disabled = true;
+    if (!compacto) botao.textContent = "Enviando…";
+    darIncentivo(habito.id, para.id)
+      .then(() => {
+        incentivados.add(k);
+        aviso(`Incentivo enviado para ${para.nome || "seu par"} 💛`);
+      })
+      .catch((e) => {
+        if (/já mandou/.test(e.message)) incentivados.add(k);
+        aviso(e.message, incentivados.has(k) ? "" : "erro");
+      })
+      .finally(() => { botao.outerHTML = botaoIncentivo(habito, para, incentivados, { compacto }); });
+  });
 }
 
 /** Ícone do botão de marcar. */

@@ -562,3 +562,18 @@ button.gasto { cursor: pointer; }
 #lembretes .dica { margin-top: .3rem; }
 #bloco-horario-gastos { margin: .6rem 0 0 2rem; }
 #bloco-horario-gastos input { max-width: 9rem; }
+
+/* Incentivo na lista de Hábitos (coração) e no detalhe do hábito */
+.lista-habitos li.com-coracao { display: flex; align-items: center; gap: .5rem; }
+.lista-habitos li.com-coracao a { flex: 1; min-width: 0; }
+.coracao {
+  flex: none; display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem;
+  border: 0; border-radius: 50%; background: none; color: var(--cor); cursor: pointer; padding: 0;
+}
+.coracao svg { width: 1.45rem; height: 1.45rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+button.coracao:hover, button.coracao:focus-visible { background: var(--cor-clara); }
+.coracao.enviado svg { fill: currentColor; }
+.coracao:disabled { opacity: .5; }
+.incentivo-topo { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+.incentivo-topo p { margin: 0; }
+.incentivo-topo .botao-incentivo { margin: 0; flex: none; }

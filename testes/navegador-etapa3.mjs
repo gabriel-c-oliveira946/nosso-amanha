@@ -84,7 +84,12 @@ function responder(url, metodo, corpo, aceita) {
     return umOuLista(estado.habitos.filter((h) => !id || h.id === id));
   }
   if (rota === "/rest/v1/habito_registros") {
-    if (metodo === "GET") return estado.registros;
+    if (metodo === "GET") {
+      // Como o Supabase: só os hábitos pedidos (habito_id=in.(...)) e desde a data (data=gte.).
+      const ids = (u.searchParams.get("habito_id") ?? "").replace(/^in\.\(|\)$/g, "").split(",").map((x) => x.replace(/"/g, ""));
+      const desde = (u.searchParams.get("data") ?? "gte.0000").slice(4);
+      return estado.registros.filter((r) => ids.includes(r.habito_id) && r.data >= desde);
+    }
     if (metodo === "POST") { estado.registros.push({ habito_id: c.habito_id, usuario_id: EU, data: c.data }); return null; }
     if (metodo === "DELETE") {
       estado.registros = estado.registros.filter((r) => !(r.habito_id === eq(u, "habito_id") && r.usuario_id === EU && r.data === eq(u, "data")));
@@ -306,6 +311,54 @@ await pagina.type("#nome-habito", "Alongar");
 await clicar("#salvar-habito");
 await espera(800);
 confere("criar hábito 'Só meu' não chama", estado.funcao === antesNosso + 1);
+
+// ---- Incentivo na lista de Hábitos (coração) e no detalhe ----
+estado.incentivos = [];
+estado.registros = [{ habito_id: "h-yoga", usuario_id: ANA, data: HOJE }, { habito_id: "h-natacao", usuario_id: ANA, data: ONTEM }, { habito_id: "h-pilates", usuario_id: ANA, data: ONTEM }];
+estado.habitos.push(
+  habito("h-natacao", "Natação", "individual", ANA, [part(ANA, { frequencia: "semana", vezes_semana: 1, dias_semana: [] })]), // meta da semana já batida
+  habito("h-pilates", "Pilates", "individual", ANA, [part(ANA, { frequencia: "semana", vezes_semana: 3, dias_semana: [] })]), // 1 de 3
+);
+const postsIncentivo = () => estado.envios.filter((e) => e.rota === "/rest/v1/incentivos" && e.metodo === "POST").length;
+const coracoes = () => pagina.$$eval(".lista-habitos li", (lis) => Object.fromEntries(lis.map((li) => [
+  li.querySelector(".habito-nome").textContent.trim().split(" ")[0],
+  li.querySelector("button.coracao") ? "botao" : li.querySelector(".coracao.enviado") ? "enviado" : "-",
+])));
+await ir("#/hoje");
+await ir("#/habitos");
+let c = await coracoes();
+confere("lista: coração nos pendentes da Ana (Ler e Meditar, que são Nossos; Correr; Pilates, 1 de 3)", c.Ler === "botao" && c.Meditar === "botao" && c.Correr === "botao" && c.Pilates === "botao", c);
+confere("lista: sem coração no feito (Yoga), na meta batida (Natação) e nos só meus (Academia, Alongar)", c.Yoga === "-" && c["Natação"] === "-" && c.Academia === "-" && c.Alongar === "-", c);
+await foto("lista-coracoes");
+await ir("#/hoje"); await ir("#/habitos"); await ir("#/dinheiro"); await ir("#/habitos"); // volta à lista várias vezes
+let antesPost = postsIncentivo();
+await clicar('.lista-habitos button.coracao[data-incentivo="h-ler"]');
+await espera(700);
+confere("tocar no coração envia um incentivo só (mesmo depois de voltar à lista várias vezes)", postsIncentivo() === antesPost + 1, postsIncentivo() - antesPost);
+confere("…para a Ana, no hábito certo", JSON.stringify(ultimo("/rest/v1/incentivos", "POST")?.corpo) === JSON.stringify({ habito_id: "h-ler", para_usuario: ANA }));
+c = await coracoes();
+confere("coração fica cheio ('Incentivo enviado') e aparece o aviso", c.Ler === "enviado" && (await aviso()).includes("Incentivo enviado para Ana 💛"), c);
+confere("tocar no coração não abre o hábito", (await pagina.url()).endsWith("#/habitos"));
+await foto("lista-coracao-enviado");
+await ir("#/hoje");
+await ir("#/habitos");
+confere("ao voltar, 'Ler' continua como enviado", (await coracoes()).Ler === "enviado");
+
+// Detalhe
+await ir("#/habitos/h-pilates");
+let topo = await pagina.$eval("#incentivo", (e) => ({ texto: e.innerText, antesDoMes: !!(e.compareDocumentPosition(document.querySelector("nav.mes")) & Node.DOCUMENT_POSITION_FOLLOWING) })).catch(() => null);
+confere("detalhe de 'Pilates' (Ana, 1 de 3): 'Ana ainda não fez hoje.' + 'Dar um incentivo', acima do calendário", topo?.texto.includes("Ana ainda não fez hoje.") && topo.texto.includes("Dar um incentivo") && topo.antesDoMes, topo);
+await foto("detalhe-incentivo");
+antesPost = postsIncentivo();
+await clicar("#incentivo [data-incentivo]");
+await espera(700);
+confere("tocar envia e vira 'Incentivo enviado 💛'", postsIncentivo() === antesPost + 1 && (await pagina.$eval("#incentivo", (e) => e.innerText)).includes("Incentivo enviado 💛"));
+await ir("#/habitos/h-ler");
+confere("detalhe de 'Ler' (Nosso), já incentivado hoje: mostra 'Incentivo enviado 💛'", (await pagina.$eval("#incentivo", (e) => e.innerText).catch(() => "")).includes("Incentivo enviado 💛"));
+for (const [id, nome] of [["h-yoga", "feito hoje"], ["h-natacao", "meta da semana batida"], ["h-academia", "hábito só meu"]]) {
+  await ir("#/habitos/" + id);
+  confere(`detalhe sem incentivo: ${nome}`, !(await pagina.$("#incentivo")) && (await texto()).length > 0);
+}
 
 console.log(erros.length ? "ERROS NO CONSOLE:\n" + erros.join("\n") : "sem erros no console");
 console.log(falhas ? `\n${falhas} FALHA(S)` : "\nTudo certo.");

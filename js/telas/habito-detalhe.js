@@ -12,7 +12,9 @@ import {
   ehSemanal, segundaDaSemana, situacaoDaSemana, ehDiaExtra,
 } from "../habitos-calculo.js";
 import { escapar, comBotaoOcupado, aviso } from "../util.js";
-import { prepararHabito, alternarFeito, linkVoltar } from "./habitos-comum.js";
+import {
+  prepararHabito, alternarFeito, linkVoltar, pendenteHoje, carregarIncentivadosHoje, botaoIncentivo, ligarIncentivos,
+} from "./habitos-comum.js";
 
 // Quantos dias de histórico buscar (cobre sequências e meses anteriores).
 const DIAS_DE_HISTORICO = 400;
@@ -25,6 +27,7 @@ export async function mostrar(raiz, ctx, habitoId) {
 
   let habito;
   let feitosPorPessoa;
+  let incentivados = new Set();
   try {
     const bruto = await carregarHabito(habitoId);
     if (!bruto) {
@@ -36,7 +39,11 @@ export async function mostrar(raiz, ctx, habitoId) {
     const hojeMaisCedo = habito.participantes.map((p) => p.hoje).sort()[0];
     const inicioMaisCedo = habito.participantes.map((p) => p.inicio).sort()[0];
     const limite = somarDias(hojeMaisCedo, -DIAS_DE_HISTORICO);
-    const registros = await carregarRegistros([habito.id], inicioMaisCedo > limite ? inicioMaisCedo : limite);
+    const [registros, jaIncentivados] = await Promise.all([
+      carregarRegistros([habito.id], inicioMaisCedo > limite ? inicioMaisCedo : limite),
+      ctx.parceiro ? carregarIncentivadosHoje(ctx) : new Set(),
+    ]);
+    incentivados = jaIncentivados;
     feitosPorPessoa = new Map(habito.participantes.map((p) => [p.usuario_id, new Set()]));
     for (const r of registros) feitosPorPessoa.get(r.usuario_id)?.add(r.data);
   } catch (e) {
@@ -50,6 +57,12 @@ export async function mostrar(raiz, ctx, habitoId) {
   const primeiroMes = primeiroDoMes(habito.participantes.map((p) => p.inicio).sort()[0]);
   let mes = mesAtual;
 
+  // Hábito do par (dele ou "Nosso") ainda por fazer hoje: incentivo no topo.
+  const doPar = habito.ativo && ctx.parceiro
+    ? habito.participantes.find((p) => p.usuario_id === ctx.parceiro.id) : null;
+  const pendente = doPar && pendenteHoje(doPar, feitosPorPessoa.get(doPar.usuario_id));
+  const para = doPar ? { id: doPar.usuario_id, nome: ctx.parceiro.nome } : null;
+
   raiz.innerHTML = `
     ${linkVoltar("#/habitos", "Hábitos")}
     <header class="topo topo-com-acao">
@@ -59,6 +72,12 @@ export async function mostrar(raiz, ctx, habitoId) {
       </div>
       ${habito.podeEditar && habito.ativo ? `<a class="botao secundario pequeno" href="#/habitos/${habito.id}/editar">Editar</a>` : ""}
     </header>
+
+    ${pendente ? `
+      <section class="cartao incentivo-topo" id="incentivo">
+        <p>${escapar(para.nome || "Seu par")} ainda não fez hoje.</p>
+        ${botaoIncentivo(habito, para, incentivados)}
+      </section>` : ""}
 
     ${!habito.ativo ? `
       <section class="cartao destaque">
@@ -75,6 +94,9 @@ export async function mostrar(raiz, ctx, habitoId) {
     <div id="pessoas"></div>`;
 
   const $ = (id) => raiz.querySelector("#" + id);
+  if (pendente) {
+    ligarIncentivos($("incentivo"), { incentivados, acharHabito: () => habito, acharPessoa: () => para });
+  }
 
   function desenhar() {
     $("mes-nome").textContent = nomeDoMes(mes);
