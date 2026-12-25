@@ -333,9 +333,12 @@ legend { font-size: .92rem; font-weight: 500; padding: 0; margin-bottom: .4rem; 
 }
 .dia[aria-pressed="true"] { background: var(--cor); border-color: var(--cor); color: #fff; }
 
-.linha-horario { display: flex; align-items: flex-end; gap: .8rem; }
-.linha-horario label { flex: 1; }
-.linha-horario .link-botao { margin-bottom: 1.1rem; }
+/* Até 5 horários por hábito (Etapa 4.2) */
+.horarios { border: 0; padding: 0; margin: 0 0 .6rem; }
+.linha-horario { display: flex; align-items: center; gap: .8rem; margin-bottom: .5rem; }
+.linha-horario input { flex: 1; margin: 0; }
+.linha-horario .link-botao { margin: 0; }
+.mais-horario { margin: .1rem 0 .3rem; font-weight: 600; }
 
 .interruptor { display: flex; align-items: center; gap: .65rem; font-weight: 500; }
 .interruptor input { width: 1.35rem; height: 1.35rem; margin: 0; accent-color: var(--cor); flex: none; }
@@ -491,6 +494,13 @@ legend { font-size: .92rem; font-weight: 500; padding: 0; margin-bottom: .4rem; 
 .resultado-plano { margin: .2rem 0 1rem; }
 
 .botao-gasto { font-size: 1.15rem; min-height: 3.4rem; margin: -.3rem 0 1rem; }
+/* "+ Gasto" grande e "+ Entrada" menor, lado a lado (Etapa 4.2) */
+.botoes-mes { display: grid; grid-template-columns: 2fr 1fr; gap: .6rem; margin: -.3rem 0 1rem; }
+.botoes-mes .botao { margin: 0; min-height: 3.4rem; }
+.botao.secundario.botao-entrada { font-size: 1rem; color: var(--ok); border-color: var(--ok); }
+.positivo { color: var(--ok); }
+.gasto.entrada .gasto-valor { color: var(--ok); }
+.conta dd.positivo { color: var(--ok); }
 
 /* Seletor "Eu / <par>" */
 .seletor-quem { display: flex; gap: .5rem; margin: -.3rem 0 1rem; }
@@ -577,3 +587,9 @@ button.coracao:hover, button.coracao:focus-visible { background: var(--cor-clara
 .incentivo-topo { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
 .incentivo-topo p { margin: 0; }
 .incentivo-topo .botao-incentivo { margin: 0; flex: none; }
+
+/* "Marcar como feito hoje" no detalhe do hábito (Etapa 4.2) */
+.marcar-hoje { text-align: center; }
+.marcar-hoje .dica { margin: .5rem 0 0; }
+.botao-marcar-hoje { font-size: 1.15rem; min-height: 3.4rem; }
+.botao-marcar-hoje.feito { background: var(--ok); border-color: var(--ok); color: #fff; }

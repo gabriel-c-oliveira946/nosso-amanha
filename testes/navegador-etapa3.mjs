@@ -27,14 +27,14 @@ const HOJE = "2026-12-22", ONTEM = "2026-12-21", INICIO = "2026-12-01T12:00:00Z"
 const EU = "00000000-0000-0000-0000-00000000000a";
 const ANA = "00000000-0000-0000-0000-00000000000b";
 const todos = [0, 1, 2, 3, 4, 5, 6];
-const part = (u, extra = {}) => ({ usuario_id: u, criado_em: INICIO, frequencia: "dias", vezes_semana: null, dias_semana: todos, horario: null, lembrete: false, detalhe: null, ...extra });
+const part = (u, extra = {}) => ({ usuario_id: u, criado_em: INICIO, frequencia: "dias", vezes_semana: null, dias_semana: todos, horarios: [], lembrete: false, detalhe: null, ...extra });
 const habito = (id, nome, tipo, dono, participantes) => ({ id, criado_em: INICIO, grupo_id: "g1", criado_por: dono, nome, tipo, ativo: true, participantes });
 
 const estado = {
   perfil: { id: EU, nome: "Gabriel", fuso_horario: "America/Bahia", lembrete_gastos: false, lembrete_gastos_horario: "21:00:00", avisar_habito_nosso: true, dia_deposito: null },
   habitos: [
     habito("h-ler", "Ler", "compartilhado", EU, [part(EU), part(ANA)]),
-    habito("h-academia", "Academia", "individual", EU, [part(EU, { horario: "07:00:00", lembrete: true })]),
+    habito("h-academia", "Academia", "individual", EU, [part(EU, { horarios: ["07:00:00"], lembrete: true })]),
     habito("h-yoga", "Yoga", "individual", ANA, [part(ANA)]),
     habito("h-correr", "Correr", "individual", ANA, [part(ANA)]),
   ],
@@ -78,7 +78,7 @@ function responder(url, metodo, corpo, aceita) {
     ];
   }
   if (rota === "/rest/v1/grupos") return umOuLista([GRUPO]);
-  if (rota === "/rest/v1/inscricoes_push" || rota === "/rest/v1/planos_mes" || rota === "/rest/v1/gastos_fixos") return umOuLista([]);
+  if (rota === "/rest/v1/inscricoes_push" || rota === "/rest/v1/planos_mes" || rota === "/rest/v1/gastos_fixos" || rota === "/rest/v1/entradas") return umOuLista([]);
   if (rota === "/rest/v1/habitos") {
     const id = eq(u, "id");
     return umOuLista(estado.habitos.filter((h) => !id || h.id === id));

@@ -189,7 +189,7 @@ export function enviarAvisosAgora() {
 
 const CAMPOS_HABITO =
   "id, criado_em, criado_por, nome, tipo, ativo, " +
-  "participantes:habito_participantes(usuario_id, criado_em, frequencia, vezes_semana, dias_semana, horario, lembrete, detalhe)";
+  "participantes:habito_participantes(usuario_id, criado_em, frequencia, vezes_semana, dias_semana, horarios, lembrete, detalhe)";
 
 /** Todos os hábitos do grupo (ativos e arquivados), com os participantes. */
 export async function carregarHabitos(grupoId) {
@@ -228,7 +228,7 @@ export async function carregarRegistros(habitoIds, desde) {
 
 /**
  * Cria (id nulo) ou edita um hábito. participantes: [{ usuario_id,
- * frequencia ("dias" | "semana"), vezes_semana, dias_semana, horario,
+ * frequencia ("dias" | "semana"), vezes_semana, dias_semana, horarios (até 5),
  * lembrete, detalhe }]. Devolve o id.
  */
 export async function salvarHabito({ id, nome, tipo, participantes }) {
@@ -389,6 +389,35 @@ export async function salvarGasto({ id, valor, categoria, descricao, data }) {
 
 export async function apagarGasto(id) {
   const { error } = await supabase.from("gastos").delete().eq("id", id);
+  if (error) throw traduzir(error);
+}
+
+// ---- Entradas extras do mês (Etapa 4.2) ----
+
+/** Entradas de uma pessoa entre duas datas (inclusive), mais recentes primeiro. */
+export async function carregarEntradas(usuarioId, desde, ate) {
+  const { data, error } = await supabase
+    .from("entradas")
+    .select("id, valor, descricao, data, criado_em")
+    .eq("usuario_id", usuarioId)
+    .gte("data", desde)
+    .lte("data", ate)
+    .order("data", { ascending: false })
+    .order("criado_em", { ascending: false });
+  if (error) throw traduzir(error);
+  return data;
+}
+
+export async function salvarEntrada({ id, valor, descricao, data }) {
+  const linha = { valor, descricao: descricao || null, data };
+  const { error } = id
+    ? await supabase.from("entradas").update(linha).eq("id", id)
+    : await supabase.from("entradas").insert(linha);
+  if (error) throw traduzir(error);
+}
+
+export async function apagarEntrada(id) {
+  const { error } = await supabase.from("entradas").delete().eq("id", id);
   if (error) throw traduzir(error);
 }
 

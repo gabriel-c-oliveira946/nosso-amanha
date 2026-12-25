@@ -54,7 +54,7 @@ await sql("update public.notificacoes set enviada_em = now()");
 // ---- Lembrete de hábito, modo "Em dias certos" ----
 r = await preparar("2026-12-21T10:00:00Z"); // seg 07:00 na Bahia
 let l = doTipo(r, "lembrete", G);
-confere("seg 07:00 (Bahia): lembrete da Academia, com o detalhe", l.length === 1 && l[0].n_titulo === "⏰ Academia" && l[0].n_corpo === "Treino A · Está na hora. Você consegue! 💪" && l[0].n_ttl === 1800 && l[0].n_url === "./#/hoje", r);
+confere("seg 07:00 (Bahia): lembrete da Academia, com o detalhe", l.length === 1 && l[0].n_titulo === "⏰ Academia" && l[0].n_corpo === "Treino A · Está na hora. Você consegue! 💪" && l[0].n_ttl === 1800 && l[0].n_url === `./#/habitos/${academia}`, r); // desde a 4.2: abre o hábito
 confere("…e só ele (nada para a Ana, nada de outros hábitos)", Array.isArray(r) && r.length === 1, r);
 confere("um minuto depois não repete", (await preparar("2026-12-21T10:01:00Z")).length === 0);
 confere("ter 07:00: Academia não é dia (seg, qua, sex)", doTipo(await preparar("2026-12-22T10:00:00Z"), "lembrete").every((n) => !n.n_titulo.includes("Academia")));
@@ -81,7 +81,7 @@ confere("semana nova (ter 29): lembra de novo com 0 de 2", l.length === 1 && l[0
 r = await preparar("2026-12-22T02:00:00Z"); // 22:00 de seg 21 em Manaus; 23:00 na Bahia
 l = doTipo(r, "lembrete");
 confere("22:00 em Manaus: lembrete de 'Ler' da Ana, com a data de lá (21/12)", l.length === 1 && l[0].n_usuario === A && l[0].n_titulo === "⏰ Ler 20 páginas", r);
-confere("…a chave usa o dia de Manaus", (await sql("select chave from public.notificacoes where id = $1", [l[0]?.n_id]))[0]?.chave === `lembrete:${ler}:${A}:2026-12-21`);
+confere("…a chave usa o dia de Manaus", (await sql("select chave from public.notificacoes where id = $1", [l[0]?.n_id]))[0]?.chave === `lembrete:${ler}:${A}:2026-12-21:22:00`); // desde a 4.2: com o horário
 confere("Gabriel (21:00 na Bahia = 00:00Z) já tinha passado: nada para ele", l.every((n) => n.n_usuario !== G));
 l = doTipo(await preparar("2026-12-23T00:05:00Z"), "lembrete", G);
 confere("ter 21:05 na Bahia: 'Ler' do Gabriel", l.length === 1 && l[0].n_titulo === "⏰ Ler 20 páginas", l);

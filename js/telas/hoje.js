@@ -8,7 +8,7 @@
 // Caixinha chega na Etapa 5.
 import { carregarHabitos, carregarRegistros } from "../supabase.js";
 import {
-  somarDias, vale, horaCurta, ehSemanal, situacaoDaSemana, ehDiaExtra, segundaDaSemana, diaDaSemana,
+  somarDias, vale, descreverHorarios, ehSemanal, situacaoDaSemana, ehDiaExtra, segundaDaSemana, diaDaSemana,
 } from "../habitos-calculo.js";
 import { escapar, hojePorExtenso, saudacao } from "../util.js";
 import { carregarFinancas, cartaoPossoGastar, abrirDialogoGasto } from "./dinheiro-comum.js";
@@ -191,7 +191,7 @@ function desenharMeus(caixa, ctx, habitos, feitos) {
 
 function linhaMinha(ctx, h, feitos) {
   const e = estadoHoje(h, h.meu, feitos);
-  const detalhes = [h.meu.detalhe, e.extra && !e.semanal ? "" : horaCurta(h.meu.horario)].filter(Boolean).join(" · ");
+  const detalhes = [h.meu.detalhe, e.extra && !e.semanal ? "" : descreverHorarios(h.meu)].filter(Boolean).join(" · ");
   // Num hábito "Nosso", mostra como o outro está hoje.
   const outros = h.participantes
     .filter((p) => !p.souEu)

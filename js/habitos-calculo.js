@@ -245,3 +245,18 @@ export function descreverFrequencia(participante) {
 export function horaCurta(horario) {
   return horario ? horario.slice(0, 5) : "";
 }
+
+/**
+ * Horários de lembrete de uma participação (Etapa 4.2: até 5), em ordem e
+ * curtos: ["09:00", "14:00"]. Aceita também o campo antigo "horario".
+ */
+export function horariosDe(p) {
+  const lista = Array.isArray(p?.horarios) ? p.horarios : p?.horario ? [p.horario] : [];
+  return [...new Set(lista.filter(Boolean).map(horaCurta))].sort();
+}
+
+/** "09:00", "09:00 e 20:00", "09:00, 14:00 e 20:00". Vazio sem horários. */
+export function descreverHorarios(p) {
+  const h = horariosDe(p);
+  return h.length <= 1 ? (h[0] ?? "") : `${h.slice(0, -1).join(", ")} e ${h.at(-1)}`;
+}

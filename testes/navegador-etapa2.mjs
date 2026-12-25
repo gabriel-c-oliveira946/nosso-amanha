@@ -35,7 +35,7 @@ const ANA = "00000000-0000-0000-0000-00000000000b";
 const estado = {
   habitos: [
     { id: "h-caminhada", criado_em: DEZ_DIAS_ATRAS, grupo_id: "g1", criado_por: ANA, nome: "Caminhada", tipo: "individual", ativo: true,
-      participantes: [{ usuario_id: ANA, criado_em: DEZ_DIAS_ATRAS, dias_semana: [0, 1, 2, 3, 4, 5, 6], horario: "06:30:00", lembrete: true, detalhe: null }] },
+      participantes: [{ usuario_id: ANA, criado_em: DEZ_DIAS_ATRAS, dias_semana: [0, 1, 2, 3, 4, 5, 6], horarios: ["06:30:00"], lembrete: true, detalhe: null }] },
   ],
   registros: [{ habito_id: "h-caminhada", usuario_id: ANA, data: HOJE }],
   rpc: [],
@@ -69,7 +69,7 @@ function responderSupabase(url, metodo, corpo, aceita) {
   if (rota === "/rest/v1/inscricoes_push") return [];
   if (rota === "/rest/v1/incentivos") return [];
   if (rota.startsWith("/functions/v1/enviar-lembretes")) return { notificacoes: 0 };
-  if (["/rest/v1/planos_mes", "/rest/v1/gastos_fixos", "/rest/v1/gastos"].includes(rota)) return [];
+  if (["/rest/v1/planos_mes", "/rest/v1/gastos_fixos", "/rest/v1/gastos", "/rest/v1/entradas"].includes(rota)) return [];
   if (rota === "/rest/v1/habitos") {
     const id = eqParam(u, "id");
     const lista = estado.habitos.filter((h) => !id || h.id === id);
@@ -108,7 +108,7 @@ function responderSupabase(url, metodo, corpo, aceita) {
     }
     h.nome = c.p_nome; h.tipo = c.p_tipo;
     h.participantes = c.p_participantes.map((p) => ({
-      ...p, horario: p.horario ? p.horario + ":00" : null,
+      ...p, horarios: (p.horarios ?? []).map((h) => h + ":00"),
       criado_em: h.participantes.find((x) => x.usuario_id === p.usuario_id)?.criado_em ?? DEZ_DIAS_ATRAS,
     }));
     return h.id;
@@ -188,7 +188,7 @@ for (const d of diasAcademia) await pagina.click(`.dia[data-dia="${d}"]`);
 confere("lembrete desligado enquanto não tem horário", await pagina.$eval('[data-campo="lembrete"]', (e) => e.disabled));
 await pagina.$eval('[data-campo="horario"]', (e) => { e.value = "07:00"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); });
 await espera(100);
-confere("com horário, o lembrete pode ser ligado e aparece 'Tirar horário'", !(await pagina.$eval('[data-campo="lembrete"]', (e) => e.disabled)) && !(await pagina.$eval("[data-tirar-horario]", (e) => e.hidden)));
+confere("com horário, o lembrete pode ser ligado e aparece 'Tirar'", !(await pagina.$eval('[data-campo="lembrete"]', (e) => e.disabled)) && !(await pagina.$eval("[data-tirar-horario]", (e) => e.hidden)));
 await pagina.click('[data-campo="lembrete"]');
 await pagina.type('[data-campo="detalhe"]', "Peito e costas");
 await foto("form-so-meu");
@@ -197,7 +197,7 @@ await espera(700);
 let [, corpo] = ultimoRpc() ?? [];
 confere("salvar_habito recebe nome, tipo e configuração (dias em ordem, 07:00, lembrete, detalhe)",
   corpo?.p_habito === null && corpo.p_nome === "Academia" && corpo.p_tipo === "individual" && corpo.p_participantes.length === 1 &&
-  JSON.stringify(corpo.p_participantes[0]) === JSON.stringify({ usuario_id: EU, frequencia: "dias", vezes_semana: null, dias_semana: [...diasAcademia].sort((a, b) => a - b), horario: "07:00", lembrete: true, detalhe: "Peito e costas" }), corpo);
+  JSON.stringify(corpo.p_participantes[0]) === JSON.stringify({ usuario_id: EU, frequencia: "dias", vezes_semana: null, dias_semana: [...diasAcademia].sort((a, b) => a - b), horarios: ["07:00"], lembrete: true, detalhe: "Peito e costas" }), corpo);
 confere("depois de criar, volta para a lista e mostra aviso", (await pagina.url()).endsWith("#/habitos") && (await aviso()).includes("criado"));
 
 // ---- criar "Nosso" ----

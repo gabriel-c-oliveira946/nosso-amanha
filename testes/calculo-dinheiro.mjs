@@ -31,5 +31,16 @@ ok("promessa em % no cálculo", c.possoGastar({ plano: { renda: 3000, promessa_t
 ok("totais por categoria, do maior para o menor", c.totaisPorCategoria([{ valor: 10, categoria: "Mercado" }, { valor: 5.5, categoria: null }, { valor: 20, categoria: "Mercado" }, { valor: 7, categoria: "Lazer" }]),
   [{ categoria: "Mercado", total: 3000 }, { categoria: "Lazer", total: 700 }, { categoria: "Sem categoria", total: 550 }]);
 ok("nome do mês", c.nomeDoMes("2026-12-01"), "dezembro");
+// Etapa 4.2: entradas extras do mês
+const comExtra = c.possoGastar({ plano, fixos, gastos, hoje: "2026-12-20",
+  entradas: [{ valor: 500, data: "2026-12-05" }, { valor: 80.5, data: "2026-12-20" }, { valor: 999, data: "2026-11-30" }, { valor: 7, data: "2027-01-01" }] });
+ok("entradas extras do mês somam (só as de dezembro: 580,50)", [comExtra.extras, comExtra.posso], [58050, 105420 + 58050]);
+ok("renda livre inclui as entradas extras", comExtra.livre, 350000 + 58050 - 129990);
+ok("promessa em % não muda com entrada extra", c.possoGastar({ plano: { renda: 3000, promessa_tipo: "percentual", promessa_valor: 10 }, fixos: [], gastos: [], entradas: [{ valor: 1000, data: "2026-12-01" }], hoje: "2026-12-20" }).promessa, 30000);
+// renda 1000, gastos 900: vermelho? não: 1000-900 = 100 (10% da livre 1000) -> amarelo; com entrada de 500: 600 de 1500 (40%) -> verde
+const semEntrada = c.possoGastar({ plano: { renda: 1000, promessa_tipo: "valor", promessa_valor: 0 }, fixos: [], gastos: [{ valor: 900, data: "2026-12-02" }], hoje: "2026-12-20" });
+const comEntrada = c.possoGastar({ plano: { renda: 1000, promessa_tipo: "valor", promessa_valor: 0 }, fixos: [], gastos: [{ valor: 900, data: "2026-12-02" }], entradas: [{ valor: 500, data: "2026-12-03" }], hoje: "2026-12-20" });
+ok("uma entrada extra pode tirar do amarelo", [semEntrada.cor, comEntrada.cor, comEntrada.posso], ["amarelo", "verde", 60000]);
+ok("sem entradas, 'extras' é zero", r.extras, 0);
 console.log(f ? f + " FALHA(S)" : "Tudo certo.");
 process.exit(f ? 1 : 0);

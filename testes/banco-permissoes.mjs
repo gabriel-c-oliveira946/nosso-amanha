@@ -101,6 +101,19 @@ confere("salvarGasto (update valor, categoria, descrição, data)", await postgr
 confere("Ana não edita o gasto do Gabriel (0 linhas)", await postgrest(A, { tabela: "gastos", metodo: "update", corpo: gasto, id: idGasto, retorno: "id" }), (r) => r.length === 0);
 confere("apagarGasto (delete)", await postgrest(G, { tabela: "gastos", metodo: "delete", id: idGasto, retorno: "id" }), (r) => r.length === 1);
 
+// ---- Etapa 4.2: entradas extras e horários ----
+const entrada = { valor: 500, descricao: "Freela", data: "2026-12-10" };
+confere("salvarEntrada (insert valor, descrição, data)", await postgrest(G, { tabela: "entradas", metodo: "insert", corpo: entrada }));
+const idEntrada = (await como(G, "select id from public.entradas"))[0]?.id;
+confere("carregarEntradas (select) — Ana vê a do Gabriel", await como(A, "select id, valor, descricao, data, criado_em from public.entradas where usuario_id = $1", [G]), (r) => r.length === 1);
+confere("salvarEntrada (update valor, descrição, data)", await postgrest(G, { tabela: "entradas", metodo: "update", corpo: { ...entrada, valor: 600, descricao: null }, id: idEntrada, retorno: "id" }), (r) => r.length === 1);
+confere("Ana não edita a entrada do Gabriel (0 linhas)", await postgrest(A, { tabela: "entradas", metodo: "update", corpo: entrada, id: idEntrada, retorno: "id" }), (r) => r.length === 0);
+confere("apagarEntrada (delete)", await postgrest(G, { tabela: "entradas", metodo: "delete", id: idEntrada, retorno: "id" }), (r) => r.length === 1);
+confere("salvarHabito com 3 horários (rpc)", await como(G, "select public.salvar_habito(null, 'Creatina', 'individual', $1::jsonb) as id",
+  [JSON.stringify([{ usuario_id: G, frequencia: "dias", dias_semana: [0, 1, 2, 3, 4, 5, 6], horarios: ["09:00", "14:00", "20:00"], lembrete: true, detalhe: null }])]), (r) => !!r[0]?.id);
+confere("carregarHabitos lê 'horarios'", await como(G, "select h.nome, p.horarios::text[] from public.habitos h join public.habito_participantes p on p.habito_id = h.id where h.nome = 'Creatina'"),
+  (r) => r[0]?.horarios.length === 3);
+
 // ---- etapas anteriores, mesmas regras ----
 const insc = { endpoint: "https://push.exemplo/1", p256dh: "p", auth: "a", aparelho: "Android", ultimo_erro: null };
 confere("salvarInscricao (upsert) cria", await postgrest(G, { tabela: "inscricoes_push", metodo: "upsert", corpo: insc, alvo: "endpoint" }));
@@ -139,6 +152,9 @@ await negado("apagar plano continua proibido", "delete from public.planos_mes");
 await negado("trocar o dono de um gasto continua proibido", "update public.gastos set usuario_id = $1", [A]);
 await negado("trocar o dono de um fixo continua proibido", "update public.gastos_fixos set usuario_id = $1", [A]);
 await negado("mudar criado_em do plano continua proibido", "update public.planos_mes set criado_em = now()");
+await negado("trocar o dono de uma entrada é proibido", "update public.entradas set usuario_id = $1", [A]);
+await negado("mudar criado_em de uma entrada é proibido", "update public.entradas set criado_em = now()");
+await negado("mexer nos horários direto na tabela é proibido (só pelo salvar_habito)", "update public.habito_participantes set horarios = '{}'");
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : "\nTudo certo.");
 process.exit(falhas ? 1 : 0);

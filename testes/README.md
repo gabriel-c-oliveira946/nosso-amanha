@@ -42,10 +42,12 @@ Supabase. Testam RLS, permissões e funções como cada pessoa logada.
 | `banco-etapa2-1.mjs` | Frequência "Algumas vezes por semana" |
 | `banco-etapa4.mjs` | Plano do mês, gastos fixos e gastos |
 | `banco-etapa3.mjs` | Lembretes (horário, fuso, modo semanal, gastos, dia de guardar), incentivos, avisos de hábito "Nosso" e a fila de envio |
+| `banco-etapa4-2.mjs` | Entradas extras e até 5 horários por hábito: conversão do horário antigo, um lembrete por horário (que abre o hábito) e nenhum depois de marcar |
 | `banco-permissoes.mjs` | Cada gravação do app com o SQL que o PostgREST gera (upsert, insert, update, delete) |
 
-`banco-etapa3.mjs` e `banco-permissoes.mjs` carregam todas as migrações da
-pasta (os outros têm a lista fixa da própria etapa). A base comum dos testes
+`banco-etapa3.mjs`, `banco-etapa4-2.mjs` e `banco-permissoes.mjs` carregam
+as migrações da pasta (`banco-etapa4-2.mjs` roda a da 4.2 por último, depois de
+criar dados no formato antigo) (os outros têm a lista fixa da própria etapa). A base comum dos testes
 novos está em `_banco.mjs`. Para ver o erro que uma migração corrige, rode
 `banco-permissoes.mjs` pulando essa migração:
 
@@ -58,7 +60,7 @@ node banco-permissoes.mjs ../supabase/migrations 20261221000000_etapa4_1_permiss
 Testam as contas do app direto em `../js`:
 
 - `calculo-habitos.mjs`: dias, semanas, sequência e porcentagem.
-- `calculo-dinheiro.mjs`: centavos, formato em reais e "Posso gastar".
+- `calculo-dinheiro.mjs`: centavos, formato em reais e "Posso gastar" (com as entradas extras).
 
 ### Edge Function (`funcao-enviar-lembretes.test.ts`)
 
@@ -80,5 +82,6 @@ Abrem o app no Chrome sem janela, num celular simulado, com o Supabase falso
 | `navegador-etapa2-1.mjs` | Modo semanal (relógio fixo) |
 | `navegador-etapa4.mjs` | "Posso gastar", "+ Gasto", plano e gastos fixos (relógio fixo em 20/12/2026) |
 | `navegador-etapa3.mjs` | "Dar um incentivo", aviso ao marcar hábito "Nosso", "Salvar e anotar outro", lembretes nos Ajustes e "Dia de guardar" (relógio fixo em 22/12/2026) |
+| `navegador-etapa4-2.mjs` | "+ Entrada" e a lista verde, vários horários no formulário e "Marcar como feito hoje" no detalhe do hábito (relógio fixo em 22/12/2026) |
 
 Usam a porta 8899; não rode dois ao mesmo tempo.

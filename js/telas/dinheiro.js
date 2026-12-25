@@ -1,5 +1,5 @@
 // Tela "Dinheiro" (seção 4.4). Rotas:
-//   #/dinheiro            aba "Este mês": Posso gastar, gastos do mês e total por categoria
+//   #/dinheiro            aba "Este mês": Posso gastar, gastos e entradas extras do mês, total por categoria
 //   #/dinheiro/plano      aba "Meu plano": renda, gastos fixos e promessa para a caixinha
 //   #/dinheiro/caixinha   aba "Caixinha" (Etapa 5)
 // Cada um anota os próprios gastos e tem o próprio plano, mas os dois veem
@@ -11,7 +11,7 @@ import {
   promessaCentavos, totaisPorCategoria, nomeDoMes,
 } from "../dinheiro-calculo.js";
 import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
-import { carregarFinancas, cartaoPossoGastar, abrirDialogoGasto } from "./dinheiro-comum.js";
+import { carregarFinancas, cartaoPossoGastar, abrirDialogoGasto, abrirDialogoEntrada } from "./dinheiro-comum.js";
 
 const ABAS = [["mes", "Este mês"], ["plano", "Meu plano"], ["caixinha", "Caixinha"]];
 
@@ -81,7 +81,11 @@ function mostrarMes(raiz, ctx, d, recarregar) {
 
   raiz.innerHTML = `
     ${cartaoPossoGastar(d)}
-    ${d.souEu ? `<button class="botao botao-gasto" id="mais-gasto">+ Gasto</button>` : ""}
+    ${d.souEu ? `
+      <div class="botoes-mes">
+        <button class="botao botao-gasto" id="mais-gasto">+ Gasto</button>
+        <button class="botao secundario botao-entrada" id="mais-entrada">+ Entrada</button>
+      </div>` : ""}
 
     <section class="cartao">
       <h2>${d.souEu ? "Gastos" : `Gastos de ${escapar(d.nome)}`} em ${mes}</h2>
@@ -105,6 +109,8 @@ function mostrarMes(raiz, ctx, d, recarregar) {
         <p class="suave">${d.souEu ? "Nenhum gasto anotado este mês. Use o “+ Gasto” quando gastar algo." : `${escapar(d.nome)} ainda não anotou gastos este mês.`}</p>`}
     </section>
 
+    ${blocoEntradas(d, mes)}
+
     ${categorias.length ? `
       <section class="cartao">
         <h2>Por categoria</h2>
@@ -120,11 +126,43 @@ function mostrarMes(raiz, ctx, d, recarregar) {
 
   if (!d.souEu) return;
   raiz.querySelector("#mais-gasto").onclick = () => abrirDialogoGasto(ctx, { aoSalvar: recarregar });
+  raiz.querySelector("#mais-entrada").onclick = () => abrirDialogoEntrada(ctx, { aoSalvar: recarregar });
+  raiz.querySelector(".lista-entradas")?.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-entrada]");
+    if (!b) return;
+    abrirDialogoEntrada(ctx, { entrada: d.entradas.find((e) => e.id === b.dataset.entrada), aoSalvar: recarregar });
+  });
   raiz.querySelector(".lista-gastos")?.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-gasto]");
     if (!b) return;
     abrirDialogoGasto(ctx, { gasto: d.gastos.find((g) => g.id === b.dataset.gasto), aoSalvar: recarregar });
   });
+}
+
+/**
+ * Entradas extras do mês (Etapa 4.2), em verde, separadas dos gastos. Só
+ * aparece quando há alguma: o "+ Entrada" já explica o que é.
+ */
+function blocoEntradas(d, mes) {
+  if (!d.entradas.length) return "";
+  const total = d.entradas.reduce((s, e) => s + centavos(e.valor), 0);
+  return `
+    <section class="cartao cartao-entradas">
+      <h2>${d.souEu ? "Entradas extras" : `Entradas extras de ${escapar(d.nome)}`} em ${mes}</h2>
+      <p class="suave">${d.entradas.length} ${d.entradas.length === 1 ? "entrada" : "entradas"} · <span class="positivo">+ ${formatarReais(total)}</span></p>
+      <ul class="lista-gastos lista-entradas">
+        ${d.entradas.map((e) => `
+          <li>
+            ${d.souEu ? `<button type="button" class="gasto entrada" data-entrada="${e.id}">` : `<div class="gasto entrada">`}
+              <span class="gasto-data">${ddmm(e.data)}</span>
+              <span class="gasto-texto"><span>${escapar(e.descricao || "Entrada extra")}</span></span>
+              <span class="gasto-valor positivo">+ ${formatarReais(centavos(e.valor))}</span>
+            ${d.souEu ? `</button>` : `</div>`}
+          </li>`).join("")}
+      </ul>
+      ${d.souEu ? `<p class="suave dica">Toque numa entrada para editar ou apagar.</p>`
+                : `<p class="suave dica">Só ${escapar(d.nome)} edita as próprias entradas.</p>`}
+    </section>`;
 }
 
 // ---- Aba "Meu plano" ----

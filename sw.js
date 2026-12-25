@@ -74,7 +74,10 @@ self.addEventListener("notificationclick", (event) => {
     const janelas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const janela of janelas) {
       if (janela.url.startsWith(self.registration.scope) && "focus" in janela) {
-        if ("navigate" in janela) await janela.navigate(url).catch(() => {});
+        // Já está nesse endereço (ex.: o mesmo hábito aberto desde ontem):
+        // navegar não muda nada, então pede para a página desenhar de novo.
+        if (janela.url === url) janela.postMessage({ tipo: "redesenhar" });
+        else if ("navigate" in janela) await janela.navigate(url).catch(() => {});
         return janela.focus();
       }
     }

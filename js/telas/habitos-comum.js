@@ -2,7 +2,7 @@
 // feito, mensagens de incentivo e o botão "Dar um incentivo".
 import { marcarFeito, desmarcarFeito, enviarAvisosAgora, carregarMeusIncentivos, darIncentivo } from "../supabase.js";
 import {
-  dataNoFuso, hojeNoFuso, vale, descreverFrequencia, horaCurta, ehSemanal, situacaoDaSemana,
+  dataNoFuso, hojeNoFuso, vale, descreverFrequencia, descreverHorarios, ehSemanal, situacaoDaSemana,
 } from "../habitos-calculo.js";
 import { escapar, aviso, sortear } from "../util.js";
 
@@ -72,7 +72,7 @@ export function pendenteHoje(p, datas) {
 
 /** "Seg, Qua, Sex · 07:00" ou "3 vezes por semana · de preferência Seg, Qua · 07:00" */
 export function resumoDaAgenda(p) {
-  return [descreverFrequencia(p), horaCurta(p.horario)].filter(Boolean).join(" · ");
+  return [descreverFrequencia(p), descreverHorarios(p)].filter(Boolean).join(" · ");
 }
 
 export function etiquetaTipo(habito) {

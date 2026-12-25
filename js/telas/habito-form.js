@@ -9,7 +9,7 @@
 // configuração inicial do outro.
 // Os lembretes são enviados pelo servidor (Etapa 3: enviar-lembretes).
 import { carregarHabito, salvarHabito, definirHabitoAtivo, enviarAvisosAgora } from "../supabase.js";
-import { horaCurta, descreverFrequencia } from "../habitos-calculo.js";
+import { horariosDe, descreverHorarios, descreverFrequencia } from "../habitos-calculo.js";
 import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
 import { prepararHabito, nomeDe, linkVoltar } from "./habitos-comum.js";
 
@@ -20,6 +20,7 @@ const DIAS = [
 ];
 const TODOS_OS_DIAS = [0, 1, 2, 3, 4, 5, 6];
 const VEZES_PADRAO = 3;
+const MAX_HORARIOS = 5; // Etapa 4.2
 
 export async function mostrar(raiz, ctx, habitoId) {
   const eu = ctx.usuario.id;
@@ -60,14 +61,17 @@ export async function mostrar(raiz, ctx, habitoId) {
       dias: atual && !semanal ? [...atual.dias_semana] : [...TODOS_OS_DIAS],
       preferidos: semanal ? [...atual.dias_semana] : [],
       vezes: atual?.vezes_semana ?? VEZES_PADRAO,
-      horario: horaCurta(atual?.horario),
+      // Até 5 horários de lembrete (Etapa 4.2). "" = campo novo ainda vazio.
+      horarios: horariosDe(atual),
       lembrete: atual?.lembrete ?? false,
       detalhe: atual?.detalhe ?? "",
     };
   }
   const diasDaConfig = (c) => (c.frequencia === "semana" ? c.preferidos : c.dias);
+  // Horários preenchidos, sem repetição e em ordem.
+  const horariosValidos = (c) => horariosDe({ horarios: c.horarios });
   // Lembrete precisa de horário e, no modo semanal, de dias preferidos.
-  const podeTerLembrete = (c) => Boolean(c.horario) && diasDaConfig(c).length > 0;
+  const podeTerLembrete = (c) => horariosValidos(c).length > 0 && diasDaConfig(c).length > 0;
   let tipo = habito?.tipo ?? "individual";
 
   const voltarPara = habito ? "#/habitos/" + habito.id : "#/habitos";
@@ -146,7 +150,7 @@ export async function mostrar(raiz, ctx, habitoId) {
     if (soLeitura(id)) {
       const nome = escapar(nomeDe(ctx, id));
       const frequencia = descreverFrequencia({ frequencia: c.frequencia, vezes_semana: c.vezes, dias_semana: diasDaConfig(c) });
-      const agenda = [frequencia, c.horario, c.lembrete ? "lembrete ligado" : ""].filter(Boolean).join(" · ");
+      const agenda = [frequencia, descreverHorarios({ horarios: c.horarios }), c.lembrete ? "lembrete ligado" : ""].filter(Boolean).join(" · ");
       return `
         <section class="cartao participante so-leitura" data-usuario="${id}">
           ${titulo ? `<h2>${escapar(titulo)}</h2>` : ""}
@@ -185,27 +189,44 @@ export async function mostrar(raiz, ctx, habitoId) {
             <legend>Dias da semana</legend>
             ${botoesDeDias("dias", c.dias)}
           </fieldset>`}
-        <div class="linha-horario">
-          <label>Horário <span class="suave">(opcional)</span>
-            <input type="time" data-campo="horario" value="${escapar(c.horario)}">
-          </label>
-          <button type="button" class="link-botao" data-tirar-horario ${c.horario ? "" : "hidden"}>Tirar horário</button>
-        </div>
+        ${blocoHorarios(c)}
         <label class="interruptor">
           <input type="checkbox" data-campo="lembrete" ${c.lembrete && podeTerLembrete(c) ? "checked" : ""} ${podeTerLembrete(c) ? "" : "disabled"}>
-          <span>Lembrete no horário</span>
+          <span>${horariosValidos(c).length > 1 ? "Lembrete nos horários" : "Lembrete no horário"}</span>
         </label>
-        <p class="suave dica">${!c.horario
+        <p class="suave dica">${!horariosValidos(c).length
           ? "Escolha um horário para poder ligar o lembrete."
           : !podeTerLembrete(c)
             ? "Escolha dias preferidos para o lembrete saber quando tocar."
             : semanal
               ? "O lembrete toca nos dias preferidos, só se a meta da semana ainda não foi batida."
-              : "O lembrete toca no horário, só se ainda não tiver feito."}</p>
+              : horariosValidos(c).length > 1
+                ? "O lembrete toca em cada horário, só se ainda não tiver feito. Marcou, os próximos do dia não chegam."
+                : "O lembrete toca no horário, só se ainda não tiver feito."}</p>
         <label>Detalhe <span class="suave">(opcional)</span>
           <input data-campo="detalhe" maxlength="100" placeholder="Ex.: Python — avançado" value="${escapar(c.detalhe)}">
         </label>
       </section>`;
+  }
+
+  // Até 5 horários (ex.: creatina às 9h, 14h e 20h). Sem nenhum, mostra um
+  // campo vazio; "+ Outro horário" aparece quando todos estão preenchidos.
+  function blocoHorarios(c) {
+    const lista = c.horarios.length ? c.horarios : [""];
+    const podeMais = lista.length < MAX_HORARIOS && lista.every(Boolean);
+    return `
+      <fieldset class="horarios">
+        <legend>${lista.length > 1 ? "Horários" : "Horário"} <span class="suave">(opcional)</span></legend>
+        ${lista.map((h, i) => `
+          <div class="linha-horario">
+            <input type="time" data-campo="horario" data-indice="${i}" value="${escapar(h)}"
+                   aria-label="${lista.length > 1 ? `${i + 1}º horário` : "Horário"}">
+            <button type="button" class="link-botao" data-tirar-horario="${i}" ${h || lista.length > 1 ? "" : "hidden"}
+                    aria-label="Tirar o horário ${escapar(h)}">Tirar</button>
+          </div>`).join("")}
+        ${podeMais ? `<button type="button" class="link-botao mais-horario" data-mais-horario>+ Outro horário</button>` : ""}
+        ${lista.length >= MAX_HORARIOS ? `<p class="suave dica">Até ${MAX_HORARIOS} horários por hábito.</p>` : ""}
+      </fieldset>`;
   }
 
   // ---- Eventos ----
@@ -237,10 +258,16 @@ export async function mostrar(raiz, ctx, habitoId) {
       c.vezes = Math.min(7, Math.max(1, c.vezes + Number(vezes.dataset.vezes)));
       redesenharBloco(bloco);
     }
-    if (ev.target.closest("[data-tirar-horario]")) {
-      c.horario = "";
-      c.lembrete = false;
+    const tirar = ev.target.closest("[data-tirar-horario]");
+    if (tirar) {
+      c.horarios = c.horarios.filter((_, i) => i !== Number(tirar.dataset.tirarHorario));
+      if (!horariosValidos(c).length) c.lembrete = false;
       redesenharBloco(bloco);
+    }
+    if (ev.target.closest("[data-mais-horario]")) {
+      c.horarios = [...(c.horarios.length ? c.horarios : [""]), ""];
+      const novo = redesenharBloco(bloco);
+      novo.querySelector(`[data-indice="${c.horarios.length - 1}"]`)?.focus();
     }
   });
 
@@ -250,16 +277,24 @@ export async function mostrar(raiz, ctx, habitoId) {
     if (!bloco || !campo) return;
     const c = config[bloco.dataset.usuario];
     if (campo === "lembrete") c.lembrete = ev.target.checked;
+    else if (campo === "horario") guardarHorario(c, ev.target);
     else c[campo] = ev.target.value;
   });
 
-  // Horário: redesenha o bloco ao sair do campo, para ligar/desligar o lembrete.
+  function guardarHorario(c, campo) {
+    const lista = c.horarios.length ? [...c.horarios] : [""];
+    lista[Number(campo.dataset.indice)] = campo.value;
+    c.horarios = lista;
+  }
+
+  // Horário: redesenha o bloco ao sair do campo, para ligar/desligar o lembrete
+  // e mostrar o "+ Outro horário".
   $("participantes").addEventListener("change", (ev) => {
     if (ev.target.dataset.campo !== "horario") return;
     const bloco = ev.target.closest("[data-usuario]");
     const c = config[bloco.dataset.usuario];
-    c.horario = ev.target.value;
-    if (!c.horario) c.lembrete = false;
+    guardarHorario(c, ev.target);
+    if (!horariosValidos(c).length) c.lembrete = false;
     redesenharBloco(bloco);
   });
 
@@ -268,7 +303,9 @@ export async function mostrar(raiz, ctx, habitoId) {
     const titulo = bloco.querySelector("h2")?.textContent ?? null;
     const molde = document.createElement("template");
     molde.innerHTML = blocoParticipante(id, config[id], titulo).trim();
-    bloco.replaceWith(molde.content.firstElementChild);
+    const novo = molde.content.firstElementChild;
+    bloco.replaceWith(novo);
+    return novo;
   }
 
   $("form-habito").onsubmit = (ev) => {
@@ -292,7 +329,7 @@ export async function mostrar(raiz, ctx, habitoId) {
         frequencia: c.frequencia,
         vezes_semana: c.frequencia === "semana" ? c.vezes : null,
         dias_semana: [...diasDaConfig(c)].sort((a, b) => a - b),
-        horario: c.horario || null,
+        horarios: horariosValidos(c),
         lembrete: podeTerLembrete(c) && c.lembrete,
         detalhe: c.detalhe.trim() || null,
       };

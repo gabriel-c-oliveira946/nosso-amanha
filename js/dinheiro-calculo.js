@@ -92,20 +92,25 @@ export function diasQueFaltam(hoje) {
  * (renda livre = renda - fixos, como na seção 5.4); vermelho quando negativo.
  * Tudo em centavos. plano null -> null (sem plano, não há o que calcular).
  */
-export function possoGastar({ plano, fixos, gastos, hoje }) {
+export function possoGastar({ plano, fixos, gastos, entradas = [], hoje }) {
   if (!plano) return null;
   const mes = primeiroDoMes(hoje);
   const fim = ultimoDoMes(hoje);
+  const doMes = (lista) => lista.filter((x) => x.data >= mes && x.data <= fim).reduce((s, x) => s + centavos(x.valor), 0);
   const renda = centavos(plano.renda);
   const totalFixos = fixos.filter((f) => f.ativo).reduce((s, f) => s + centavos(f.valor), 0);
+  // A promessa em % é sobre a renda; as entradas extras não mudam a promessa.
   const promessa = promessaCentavos(plano);
-  const gasto = gastos.filter((g) => g.data >= mes && g.data <= fim).reduce((s, g) => s + centavos(g.valor), 0);
-  const posso = renda - totalFixos - promessa - gasto;
+  const gasto = doMes(gastos);
+  // Entradas extras do mês (seção 5.1): somam no que dá para gastar.
+  const extras = doMes(entradas);
+  const posso = renda + extras - totalFixos - promessa - gasto;
   const dias = diasQueFaltam(hoje);
-  const livre = renda - totalFixos;
+  // Renda livre = renda + entradas extras − gastos fixos (base do amarelo).
+  const livre = renda + extras - totalFixos;
   const cor = posso < 0 ? "vermelho" : posso < 0.2 * livre ? "amarelo" : "verde";
   return {
-    renda, fixos: totalFixos, promessa, gasto, posso, livre, cor,
+    renda, extras, fixos: totalFixos, promessa, gasto, posso, livre, cor,
     diasQueFaltam: dias,
     // Por dia: só faz sentido com saldo positivo.
     porDia: posso > 0 ? Math.floor(posso / dias) : 0,

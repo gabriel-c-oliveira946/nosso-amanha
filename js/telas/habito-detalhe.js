@@ -5,10 +5,12 @@
 // O calendário começa na segunda: cada linha é uma semana (segunda a domingo),
 // que é a semana do modo "Algumas vezes por semana". Nesse modo, uma coluna a
 // mais mostra como ficou a meta de cada semana.
+// No topo, o botão grande "Marcar como feito hoje" (Etapa 4.2): o lembrete
+// abre esta tela, e um toque basta para marcar.
 import { carregarHabito, carregarRegistros, definirHabitoAtivo } from "../supabase.js";
 import {
   somarDias, primeiroDoMes, ultimoDoMes, somarMeses, diaDaSemana, vale,
-  sequencia, resumoDoMes, podeMarcar, descreverFrequencia, horaCurta,
+  sequencia, resumoDoMes, podeMarcar, descreverFrequencia, descreverHorarios,
   ehSemanal, segundaDaSemana, situacaoDaSemana, ehDiaExtra,
 } from "../habitos-calculo.js";
 import { escapar, comBotaoOcupado, aviso } from "../util.js";
@@ -73,6 +75,9 @@ export async function mostrar(raiz, ctx, habitoId) {
       ${habito.podeEditar && habito.ativo ? `<a class="botao secundario pequeno" href="#/habitos/${habito.id}/editar">Editar</a>` : ""}
     </header>
 
+    ${habito.meu && habito.ativo && habito.meu.inicio <= habito.meu.hoje
+      ? `<section class="cartao marcar-hoje" id="marcar-hoje"></section>` : ""}
+
     ${pendente ? `
       <section class="cartao incentivo-topo" id="incentivo">
         <p>${escapar(para.nome || "Seu par")} ainda não fez hoje.</p>
@@ -98,7 +103,29 @@ export async function mostrar(raiz, ctx, habitoId) {
     ligarIncentivos($("incentivo"), { incentivados, acharHabito: () => habito, acharPessoa: () => para });
   }
 
+  // Cartão "Marcar como feito hoje": o mesmo que tocar em hoje no calendário.
+  function desenharMarcarHoje() {
+    const caixa = $("marcar-hoje");
+    if (!caixa) return;
+    const eu = habito.meu;
+    const feitos = feitosPorPessoa.get(eu.usuario_id);
+    const feito = feitos.has(eu.hoje);
+    const semana = ehSemanal(eu) ? situacaoDaSemana(eu, feitos, eu.hoje) : null;
+    const dica = feito
+      ? "Marcou por engano? Toque de novo para desmarcar."
+      : semana
+        ? (semana.batida ? "A meta da semana já foi feita: hoje conta como extra. ✨" : `Esta semana: ${semana.feitas} de ${semana.meta}.`)
+        : !vale(eu, eu.hoje) ? "Hoje não é dia deste hábito: conta como dia extra. ✨" : "";
+    caixa.classList.toggle("feito", feito);
+    caixa.innerHTML = `
+      <button type="button" class="botao botao-marcar-hoje${feito ? " feito" : ""}" id="botao-marcar-hoje" aria-pressed="${feito}">
+        ${feito ? "Feito hoje ✓" : "Marcar como feito hoje"}
+      </button>
+      ${dica ? `<p class="suave dica">${dica}</p>` : ""}`;
+  }
+
   function desenhar() {
+    desenharMarcarHoje();
     $("mes-nome").textContent = nomeDoMes(mes);
     $("mes-anterior").disabled = mes <= primeiroMes;
     $("mes-seguinte").disabled = mes >= mesAtual;
@@ -111,7 +138,7 @@ export async function mostrar(raiz, ctx, habitoId) {
     const seq = sequencia(p, feitos, p.hoje);
     const resumo = resumoDoMes(p, feitos, mes, p.hoje);
     const ehMesAtual = mes === primeiroDoMes(p.hoje);
-    const agenda = [descreverFrequencia(p), horaCurta(p.horario), p.lembrete ? "lembrete ligado" : ""]
+    const agenda = [descreverFrequencia(p), descreverHorarios(p), p.lembrete ? "lembrete ligado" : ""]
       .filter(Boolean).join(" · ");
     const unidadeSeq = semanal ? (seq === 1 ? "semana seguida" : "semanas seguidas") : (seq === 1 ? "dia seguido" : "dias seguidos");
     const conta = resumo.valiam ? ` (${resumo.feitos} de ${resumo.valiam}${semanal ? (resumo.valiam === 1 ? " semana" : " semanas") : ""})` : "";
@@ -211,8 +238,13 @@ export async function mostrar(raiz, ctx, habitoId) {
 
   $("pessoas").addEventListener("click", (ev) => {
     const celula = ev.target.closest("button[data-dia]");
-    if (!celula || !habito.meu) return;
-    const data = celula.dataset.dia;
+    if (celula && habito.meu) alternarDia(celula.dataset.dia);
+  });
+  $("marcar-hoje")?.addEventListener("click", (ev) => {
+    if (ev.target.closest("#botao-marcar-hoje")) alternarDia(habito.meu.hoje);
+  });
+
+  function alternarDia(data) {
     const feitos = feitosPorPessoa.get(ctx.usuario.id);
     const outros = habito.participantes.filter((p) => !p.souEu && vale(p, data));
     const eu = habito.meu;
@@ -233,7 +265,7 @@ export async function mostrar(raiz, ctx, habitoId) {
         desenhar();
       },
     });
-  });
+  }
 
   if ($("reativar")) {
     $("reativar").onclick = () => comBotaoOcupado($("reativar"), "Reativando…", async () => {

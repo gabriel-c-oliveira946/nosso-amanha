@@ -30,7 +30,7 @@ const ANA = "00000000-0000-0000-0000-00000000000b";
 const estado = {
   habitos: [
     { id: "h-caminhada", criado_em: DEZ_DIAS_ATRAS, grupo_id: "g1", criado_por: ANA, nome: "Caminhada", tipo: "individual", ativo: true,
-      participantes: [{ usuario_id: ANA, criado_em: DEZ_DIAS_ATRAS, dias_semana: [0, 1, 2, 3, 4, 5, 6], horario: "06:30:00", lembrete: true, detalhe: null }] },
+      participantes: [{ usuario_id: ANA, criado_em: DEZ_DIAS_ATRAS, dias_semana: [0, 1, 2, 3, 4, 5, 6], horarios: ["06:30:00"], lembrete: true, detalhe: null }] },
   ],
   registros: [{ habito_id: "h-caminhada", usuario_id: ANA, data: HOJE }],
   rpc: [],
@@ -64,7 +64,7 @@ function responderSupabase(url, metodo, corpo, aceita) {
   if (rota === "/rest/v1/inscricoes_push") return [];
   if (rota === "/rest/v1/incentivos") return [];
   if (rota.startsWith("/functions/v1/enviar-lembretes")) return { notificacoes: 0 };
-  if (["/rest/v1/planos_mes", "/rest/v1/gastos_fixos", "/rest/v1/gastos"].includes(rota)) return [];
+  if (["/rest/v1/planos_mes", "/rest/v1/gastos_fixos", "/rest/v1/gastos", "/rest/v1/entradas"].includes(rota)) return [];
   if (rota === "/rest/v1/habitos") {
     const id = eqParam(u, "id");
     const lista = estado.habitos.filter((h) => !id || h.id === id);
@@ -103,7 +103,7 @@ function responderSupabase(url, metodo, corpo, aceita) {
     }
     h.nome = c.p_nome; h.tipo = c.p_tipo;
     h.participantes = c.p_participantes.map((p) => ({
-      ...p, horario: p.horario ? p.horario + ":00" : null,
+      ...p, horarios: (p.horarios ?? []).map((h) => h + ":00"),
       criado_em: h.participantes.find((x) => x.usuario_id === p.usuario_id)?.criado_em ?? DEZ_DIAS_ATRAS,
     }));
     return h.id;
@@ -121,10 +121,10 @@ function responderSupabase(url, metodo, corpo, aceita) {
 // Hoje = quinta 17/12/2026 (15h na Bahia). Semana atual: segunda 14/12 a domingo 20/12.
 const D = (n) => new Date(Date.UTC(2026, 11, 17 + n, 12)).toISOString().slice(0, 10);
 const VINTE_DIAS = "2026-11-20T12:00:00Z";
-const P = (u, extra) => ({ usuario_id: u, criado_em: VINTE_DIAS, frequencia: "dias", vezes_semana: null, dias_semana: [0, 1, 2, 3, 4, 5, 6], horario: null, lembrete: false, detalhe: null, ...extra });
+const P = (u, extra) => ({ usuario_id: u, criado_em: VINTE_DIAS, frequencia: "dias", vezes_semana: null, dias_semana: [0, 1, 2, 3, 4, 5, 6], horarios: [], lembrete: false, detalhe: null, ...extra });
 estado.habitos = [
   { id: "h-correr", criado_em: VINTE_DIAS, grupo_id: "g1", criado_por: EU, nome: "Correr", tipo: "individual", ativo: true,
-    participantes: [P(EU, { frequencia: "semana", vezes_semana: 3, dias_semana: [1, 3, 5], horario: "06:00:00", lembrete: true })] },
+    participantes: [P(EU, { frequencia: "semana", vezes_semana: 3, dias_semana: [1, 3, 5], horarios: ["06:00:00"], lembrete: true })] },
   { id: "h-ler", criado_em: VINTE_DIAS, grupo_id: "g1", criado_por: EU, nome: "Ler", tipo: "individual", ativo: true,
     participantes: [P(EU, { frequencia: "semana", vezes_semana: 2, dias_semana: [] })] },
   { id: "h-yoga", criado_em: VINTE_DIAS, grupo_id: "g1", criado_por: ANA, nome: "Yoga", tipo: "compartilhado", ativo: true,
@@ -286,7 +286,7 @@ await clicar("#salvar-habito");
 await espera(700);
 let [, corpo] = ultimoRpc();
 confere("salvar envia semana, 4 vezes, preferido terça, 18:30, lembrete", JSON.stringify(corpo.p_participantes[0]) === JSON.stringify({
-  usuario_id: EU, frequencia: "semana", vezes_semana: 4, dias_semana: [2], horario: "18:30", lembrete: true, detalhe: null }), corpo.p_participantes);
+  usuario_id: EU, frequencia: "semana", vezes_semana: 4, dias_semana: [2], horarios: ["18:30"], lembrete: true, detalhe: null }), corpo.p_participantes);
 t = await texto();
 confere("lista mostra '4 vezes por semana · de preferência Ter · 18:30 🔔'", t.includes("4 vezes por semana · de preferência Ter · 18:30 🔔"), t);
 

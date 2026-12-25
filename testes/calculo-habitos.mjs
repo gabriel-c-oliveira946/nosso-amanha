@@ -69,5 +69,13 @@ ok("descrever frequência", [
   c.descreverFrequencia({ frequencia: "semana", vezes_semana: 7, dias_semana: [] }),
 ], ["3 vezes por semana · de preferência Seg, Qua, Sex", "1 vez por semana", "2 vezes por semana · de preferência fins de semana", "Seg, Qua",
     "2 vezes por semana · de preferência Ter, Qui", "4 vezes por semana · de preferência dias de semana", "1 vez por semana · de preferência Dom", "Todos os dias da semana"]);
+// Etapa 4.2: até 5 horários
+ok("horários: em ordem, curtos, sem repetição", c.horariosDe({ horarios: ["20:00:00", "09:00:00", "14:00:00", "09:00:00"] }), ["09:00", "14:00", "20:00"]);
+ok("horários: aceita o campo antigo 'horario'", c.horariosDe({ horario: "07:00:00" }), ["07:00"]);
+ok("horários: sem nenhum", [c.horariosDe({ horarios: [] }), c.horariosDe({}), c.horariosDe(null)], [[], [], []]);
+ok("descrever horários (1, 2 e 3)", [
+  c.descreverHorarios({ horarios: [] }), c.descreverHorarios({ horarios: ["09:00:00"] }),
+  c.descreverHorarios({ horarios: ["20:00:00", "09:00:00"] }), c.descreverHorarios({ horarios: ["09:00", "14:00", "20:00"] }),
+], ["", "09:00", "09:00 e 20:00", "09:00, 14:00 e 20:00"]);
 console.log(f ? f + " FALHA(S)" : "Tudo certo.");
 process.exit(f ? 1 : 0);

@@ -1,6 +1,10 @@
-// Partes usadas pelas telas Hoje e Dinheiro: carregar plano, fixos e gastos
-// do mês, o cartão "Posso gastar" (seção 4.2) e a janela do "+ Gasto".
-import { garantirMeuPlano, carregarPlanoAte, carregarFixos, carregarGastos, salvarGasto, apagarGasto } from "../supabase.js";
+// Partes usadas pelas telas Hoje e Dinheiro: carregar plano, fixos, gastos e
+// entradas extras do mês, o cartão "Posso gastar" (seção 4.2) e a janela do
+// "+ Gasto" (que também serve para a "+ Entrada", Etapa 4.2).
+import {
+  garantirMeuPlano, carregarPlanoAte, carregarFixos, carregarGastos, salvarGasto, apagarGasto,
+  carregarEntradas, salvarEntrada, apagarEntrada,
+} from "../supabase.js";
 import { hojeNoFuso, primeiroDoMes, ultimoDoMes, somarDias } from "../habitos-calculo.js";
 import {
   possoGastar, formatarReais, aplicarTecla, reais, centavos, nomeDoMes,
@@ -12,7 +16,7 @@ export const CATEGORIAS = ["Mercado", "Comida fora", "Transporte", "Casa", "Saú
 
 /**
  * Dados do mês atual (no fuso da pessoa): { usuarioId, souEu, nome, hoje,
- * mes, plano, planoCopiado, fixos, gastos, resumo }.
+ * mes, plano, planoCopiado, fixos, gastos, entradas, resumo }.
  * Para mim, se o plano do mês não existe, ele é copiado do mês anterior.
  * Para o par (só leitura), usa o plano mais recente sem copiar.
  */
@@ -20,16 +24,17 @@ export async function carregarFinancas(ctx, usuarioId) {
   const souEu = usuarioId === ctx.usuario.id;
   const hoje = hojeNoFuso(fusoDe(ctx, usuarioId));
   const mes = primeiroDoMes(hoje);
-  const [plano, fixos, gastos] = await Promise.all([
+  const [plano, fixos, gastos, entradas] = await Promise.all([
     souEu ? garantirMeuPlano(usuarioId, mes) : carregarPlanoAte(usuarioId, mes),
     carregarFixos(usuarioId),
     carregarGastos(usuarioId, mes, ultimoDoMes(mes)),
+    carregarEntradas(usuarioId, mes, ultimoDoMes(mes)),
   ]);
   return {
-    usuarioId, souEu, nome: nomeDe(ctx, usuarioId), hoje, mes, plano, fixos, gastos,
+    usuarioId, souEu, nome: nomeDe(ctx, usuarioId), hoje, mes, plano, fixos, gastos, entradas,
     // Copiado e ainda não conferido (meu), ou do mês anterior (do par).
     planoCopiado: Boolean(plano) && (plano.conferido === false || plano.mes !== mes),
-    resumo: possoGastar({ plano, fixos, gastos, hoje }),
+    resumo: possoGastar({ plano, fixos, gastos, entradas, hoje }),
   };
 }
 
@@ -70,6 +75,7 @@ export function cartaoPossoGastar(d) {
         <summary>Como chegamos nesse valor</summary>
         <dl>
           <dt>Renda de ${mes}</dt><dd>${formatarReais(r.renda)}</dd>
+          ${r.extras ? `<dt>Entradas extras</dt><dd class="positivo">+ ${formatarReais(r.extras)}</dd>` : ""}
           <dt>Gastos fixos</dt><dd>− ${formatarReais(r.fixos)}</dd>
           <dt>Para a caixinha</dt><dd>− ${formatarReais(r.promessa)}</dd>
           <dt>Gastos anotados no mês</dt><dd>− ${formatarReais(r.gasto)}</dd>
@@ -83,11 +89,19 @@ export function cartaoPossoGastar(d) {
 
 const TECLAS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "apagar"];
 
+/** Janela da "+ Entrada": a mesma do gasto, sem categoria (Etapa 4.2). */
+export function abrirDialogoEntrada(ctx, { entrada = null, aoSalvar = () => {} } = {}) {
+  return abrirDialogoGasto(ctx, { gasto: entrada, aoSalvar, ehEntrada: true });
+}
+
 /**
  * Abre a janela para anotar (gasto nulo) ou editar um gasto meu.
  * aoSalvar() é chamado depois de salvar ou apagar.
+ * ehEntrada: é uma entrada extra (sem categoria nem "Salvar e anotar outro").
  */
-export function abrirDialogoGasto(ctx, { gasto = null, aoSalvar = () => {} } = {}) {
+export function abrirDialogoGasto(ctx, { gasto = null, aoSalvar = () => {}, ehEntrada = false } = {}) {
+  const salvarItem = ehEntrada ? salvarEntrada : salvarGasto;
+  const apagarItem = ehEntrada ? apagarEntrada : apagarGasto;
   const hoje = hojeNoFuso(ctx.perfil.fuso_horario);
   const ontem = somarDias(hoje, -1);
   let valor = gasto ? centavos(gasto.valor) : 0;
@@ -98,21 +112,23 @@ export function abrirDialogoGasto(ctx, { gasto = null, aoSalvar = () => {} } = {
   document.getElementById("dialogo-gasto")?.remove();
   const dialogo = document.createElement("dialog");
   dialogo.id = "dialogo-gasto";
-  dialogo.className = "dialogo dialogo-gasto";
+  dialogo.className = "dialogo dialogo-gasto" + (ehEntrada ? " dialogo-entrada" : "");
   dialogo.innerHTML = `
     <form method="dialog" novalidate>
-      <h2>${gasto ? "Editar gasto" : "Novo gasto"}</h2>
+      <h2>${ehEntrada ? (gasto ? "Editar entrada" : "Nova entrada") : (gasto ? "Editar gasto" : "Novo gasto")}</h2>
+      ${ehEntrada && !gasto ? `<p class="suave dica">Dinheiro que entrou além da renda: freela, presente, venda ou a sobra do mês passado que você quer usar.</p>` : ""}
       <output class="visor" id="visor" aria-live="polite">${formatarReais(valor)}</output>
       <div class="teclado" role="group" aria-label="Teclado numérico">
         ${TECLAS.map((t) => `<button type="button" class="tecla" data-tecla="${t}" ${t === "apagar" ? 'aria-label="Apagar"' : ""}>${t === "apagar" ? "⌫" : t}</button>`).join("")}
       </div>
 
-      <p class="rotulo">Categoria <span class="suave">(opcional)</span></p>
-      <div class="chips" id="categorias">
-        ${CATEGORIAS.map((c) => `<button type="button" class="chip" data-categoria="${escapar(c)}" aria-pressed="${c === categoria}">${escapar(c)}</button>`).join("")}
-      </div>
+      ${ehEntrada ? "" : `
+        <p class="rotulo">Categoria <span class="suave">(opcional)</span></p>
+        <div class="chips" id="categorias">
+          ${CATEGORIAS.map((c) => `<button type="button" class="chip" data-categoria="${escapar(c)}" aria-pressed="${c === categoria}">${escapar(c)}</button>`).join("")}
+        </div>`}
       <label>Descrição <span class="suave">(opcional)</span>
-        <input id="descricao-gasto" maxlength="100" placeholder="Ex.: pão e leite" value="${escapar(gasto?.descricao ?? "")}">
+        <input id="descricao-gasto" maxlength="100" placeholder="${ehEntrada ? "Ex.: freela, presente, sobra de novembro" : "Ex.: pão e leite"}" value="${escapar(gasto?.descricao ?? "")}">
       </label>
 
       <p class="rotulo">Quando</p>
@@ -124,12 +140,12 @@ export function abrirDialogoGasto(ctx, { gasto = null, aoSalvar = () => {} } = {
       <input type="date" id="data-gasto" value="${data}" max="${hoje}" ${tipoData === "outro" ? "" : "hidden"}>
 
       <p class="msg" id="msg-gasto" role="status"></p>
-      ${gasto ? `
+      ${gasto || ehEntrada ? `
         <div class="linha-botoes">
           <button type="button" class="botao secundario" id="cancelar-gasto">Cancelar</button>
           <button type="submit" class="botao" id="salvar-gasto">Salvar</button>
         </div>
-        <button type="button" class="link-botao apagar" id="apagar-gasto">Apagar este gasto</button>` : `
+        ${gasto ? `<button type="button" class="link-botao apagar" id="apagar-gasto">Apagar ${ehEntrada ? "esta entrada" : "este gasto"}</button>` : ""}` : `
         <div class="linha-botoes">
           <button type="button" class="botao secundario" id="salvar-outro">Salvar e anotar outro</button>
           <button type="submit" class="botao" id="salvar-gasto">Salvar</button>
@@ -157,7 +173,7 @@ export function abrirDialogoGasto(ctx, { gasto = null, aoSalvar = () => {} } = {
     else if (ev.key === "Backspace") { ev.preventDefault(); tecla("apagar"); }
   });
 
-  $("categorias").onclick = (ev) => {
+  if ($("categorias")) $("categorias").onclick = (ev) => {
     const b = ev.target.closest("[data-categoria]");
     if (!b) return;
     categoria = categoria === b.dataset.categoria ? null : b.dataset.categoria;
@@ -181,12 +197,15 @@ export function abrirDialogoGasto(ctx, { gasto = null, aoSalvar = () => {} } = {
   // mantém a data escolhida e deixa a janela aberta para o próximo.
   let anotados = 0;
   const salvar = (outro) => {
-    if (valor <= 0) return mensagem($("msg-gasto"), "Digite o valor do gasto.", "erro");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return mensagem($("msg-gasto"), "Escolha a data do gasto.", "erro");
+    if (valor <= 0) return mensagem($("msg-gasto"), `Digite o valor ${ehEntrada ? "da entrada" : "do gasto"}.`, "erro");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return mensagem($("msg-gasto"), `Escolha a data ${ehEntrada ? "da entrada" : "do gasto"}.`, "erro");
     const botao = outro ? $("salvar-outro") : $("salvar-gasto");
     comBotaoOcupado(botao, "Salvando…", async () => {
       try {
-        await salvarGasto({ id: gasto?.id, valor: reais(valor), categoria, descricao: $("descricao-gasto").value.trim(), data });
+        const descricao = $("descricao-gasto").value.trim();
+        await salvarItem(ehEntrada
+          ? { id: gasto?.id, valor: reais(valor), descricao, data }
+          : { id: gasto?.id, valor: reais(valor), categoria, descricao, data });
         aoSalvar();
         if (outro) {
           anotados++;
@@ -199,23 +218,25 @@ export function abrirDialogoGasto(ctx, { gasto = null, aoSalvar = () => {} } = {
           return;
         }
         fechar();
-        aviso(gasto ? "Gasto atualizado ✓" : `Anotado: ${formatarReais(valor)} ✓`);
+        aviso(ehEntrada
+          ? (gasto ? "Entrada atualizada ✓" : `Entrada anotada: ${formatarReais(valor)} ✓`)
+          : (gasto ? "Gasto atualizado ✓" : `Anotado: ${formatarReais(valor)} ✓`));
       } catch (e) {
         mensagem($("msg-gasto"), e.message, "erro");
       }
     });
   };
   dialogo.querySelector("form").onsubmit = (ev) => { ev.preventDefault(); salvar(false); };
-  if (!gasto) $("salvar-outro").onclick = () => salvar(true);
+  if ($("salvar-outro")) $("salvar-outro").onclick = () => salvar(true);
 
   if (gasto) {
     $("apagar-gasto").onclick = () => {
-      if (!confirm(`Apagar o gasto de ${formatarReais(centavos(gasto.valor))}?`)) return;
+      if (!confirm(`Apagar ${ehEntrada ? "a entrada" : "o gasto"} de ${formatarReais(centavos(gasto.valor))}?`)) return;
       comBotaoOcupado($("apagar-gasto"), "Apagando…", async () => {
         try {
-          await apagarGasto(gasto.id);
+          await apagarItem(gasto.id);
           fechar();
-          aviso("Gasto apagado");
+          aviso(ehEntrada ? "Entrada apagada" : "Gasto apagado");
           aoSalvar();
         } catch (e) {
           mensagem($("msg-gasto"), e.message, "erro");

@@ -123,6 +123,12 @@ async function mostrar(tela, rota, parametros = []) {
 
 window.addEventListener("hashchange", () => rotear());
 
+// Toque numa notificação que leva à tela que já está aberta (sw.js):
+// desenha de novo, com o dia e as marcações atualizados.
+navigator.serviceWorker?.addEventListener("message", (ev) => {
+  if (ev.data?.tipo === "redesenhar" && ctx.carregado) rotear();
+});
+
 // Ao voltar para o app (ex.: depois de horas em segundo plano), a tela Hoje
 // é desenhada de novo: o dia pode ter virado e o par pode ter marcado hábitos.
 document.addEventListener("visibilitychange", () => {
