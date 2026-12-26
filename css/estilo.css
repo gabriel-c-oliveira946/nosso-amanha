@@ -593,3 +593,35 @@ button.coracao:hover, button.coracao:focus-visible { background: var(--cor-clara
 .marcar-hoje .dica { margin: .5rem 0 0; }
 .botao-marcar-hoje { font-size: 1.15rem; min-height: 3.4rem; }
 .botao-marcar-hoje.feito { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+/* ---- Caixinha (Etapa 5a) ---- */
+.caixinha-total { text-align: center; }
+.rotulo-total { font-weight: 600; margin: 0; color: var(--suave); }
+.caixinha-total .valor-grande { color: var(--ok); font-size: 2.4rem; }
+.barra-meta { height: .8rem; background: var(--fundo); border-radius: 1rem; overflow: hidden; margin: .5rem 0 .4rem; }
+.barra-meta i { display: block; height: 100%; background: linear-gradient(90deg, var(--cor), var(--ok)); border-radius: 1rem; transition: width .6s ease; }
+.falta-meta { font-weight: 600; margin: .2rem 0 0; }
+.caixinha-total .conta { text-align: left; }
+.caixinha-total .conta .dica { margin: .6rem 0 0; }
+.botoes-caixinha { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-bottom: .6rem; }
+.botoes-caixinha .botao { margin: 0; min-height: 3.2rem; font-size: 1.1rem; }
+.botao-saldo { margin: 0 0 1rem; }
+.no-caminho { color: var(--ok); font-weight: 600; }
+.falta-promessas { font-weight: 600; margin-bottom: .5rem; }
+.sugestao:not(:empty) { margin-top: .7rem; padding: .7rem .8rem; background: var(--fundo); border-radius: .8rem; }
+.sugestao p { margin: 0 0 .4rem; }
+.guardado-mes { margin: .8rem 0 0; }
+.lista-historico { list-style: none; margin: .3rem 0 .6rem; padding: 0; }
+.lista-historico li { display: grid; grid-template-columns: 1fr auto; gap: .15rem .6rem; padding: .6rem 0; }
+.lista-historico li + li { border-top: 1px solid var(--borda); }
+.hist-mes { font-weight: 600; }
+.hist-valores, .hist-extra { grid-column: 1 / -1; font-size: .92rem; }
+.situacao { font-size: .8rem; font-weight: 600; padding: .15rem .55rem; border-radius: 1rem; background: var(--fundo); color: var(--suave); align-self: center; }
+.situacao.acima, .situacao.esperado { background: #e3f1e8; color: var(--ok); }
+.situacao.abaixo { background: #fbeed6; color: #8a5a12; }
+.movimento.deposito .gasto-valor, .movimento.rendimento .gasto-valor { color: var(--ok); }
+.movimento.retirada .gasto-valor { color: var(--suave); }
+.diferenca-saldo { text-align: center; font-weight: 600; margin: -.6rem 0 .8rem; min-height: 1.2em; }
+.diferenca-saldo.negativo { color: #8a5a12; }
+.aviso-meta { font-weight: 600; color: var(--cor-escura); margin: .2rem 0 .4rem; }
+.form-caixinha h2 { margin-top: 0; }

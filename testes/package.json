@@ -3,10 +3,10 @@
   "private": true,
   "description": "Testes do Nosso Amanhã (banco, cálculos e navegador). Veja o README.",
   "scripts": {
-    "banco": "node banco-etapa1.mjs && node banco-etapa2.mjs && node banco-etapa2-1.mjs && node banco-etapa4.mjs && node banco-etapa3.mjs && node banco-etapa4-2.mjs && node banco-permissoes.mjs",
-    "calculo": "node calculo-habitos.mjs && node calculo-dinheiro.mjs",
+    "banco": "node banco-etapa1.mjs && node banco-etapa2.mjs && node banco-etapa2-1.mjs && node banco-etapa4.mjs && node banco-etapa3.mjs && node banco-etapa4-2.mjs && node banco-etapa5a.mjs && node banco-permissoes.mjs",
+    "calculo": "node calculo-habitos.mjs && node calculo-dinheiro.mjs && node calculo-caixinha.mjs",
     "funcao": "deno test --node-modules-dir=none -A funcao-enviar-lembretes.test.ts",
-    "navegador": "node navegador-etapa1.mjs && node navegador-etapa2.mjs && node navegador-etapa2-1.mjs && node navegador-etapa4.mjs && node navegador-etapa3.mjs && node navegador-etapa4-2.mjs",
+    "navegador": "node navegador-etapa1.mjs && node navegador-etapa2.mjs && node navegador-etapa2-1.mjs && node navegador-etapa4.mjs && node navegador-etapa3.mjs && node navegador-etapa4-2.mjs && node navegador-etapa5a.mjs",
     "test": "npm run banco && npm run calculo && npm run funcao && npm run navegador"
   },
   "devDependencies": {

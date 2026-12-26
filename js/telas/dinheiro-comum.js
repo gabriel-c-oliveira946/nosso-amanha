@@ -3,7 +3,7 @@
 // "+ Gasto" (que também serve para a "+ Entrada", Etapa 4.2).
 import {
   garantirMeuPlano, carregarPlanoAte, carregarFixos, carregarGastos, salvarGasto, apagarGasto,
-  carregarEntradas, salvarEntrada, apagarEntrada,
+  carregarEntradas, salvarEntrada, apagarEntrada, carregarGuardado,
 } from "../supabase.js";
 import { hojeNoFuso, primeiroDoMes, ultimoDoMes, somarDias } from "../habitos-calculo.js";
 import {
@@ -16,7 +16,8 @@ export const CATEGORIAS = ["Mercado", "Comida fora", "Transporte", "Casa", "Saú
 
 /**
  * Dados do mês atual (no fuso da pessoa): { usuarioId, souEu, nome, hoje,
- * mes, plano, planoCopiado, fixos, gastos, entradas, resumo }.
+ * mes, plano, planoCopiado, fixos, gastos, entradas, depositos, resumo }.
+ * depositos: o que a pessoa guardou na caixinha no mês (Etapa 5).
  * Para mim, se o plano do mês não existe, ele é copiado do mês anterior.
  * Para o par (só leitura), usa o plano mais recente sem copiar.
  */
@@ -24,17 +25,18 @@ export async function carregarFinancas(ctx, usuarioId) {
   const souEu = usuarioId === ctx.usuario.id;
   const hoje = hojeNoFuso(fusoDe(ctx, usuarioId));
   const mes = primeiroDoMes(hoje);
-  const [plano, fixos, gastos, entradas] = await Promise.all([
+  const [plano, fixos, gastos, entradas, depositos] = await Promise.all([
     souEu ? garantirMeuPlano(usuarioId, mes) : carregarPlanoAte(usuarioId, mes),
     carregarFixos(usuarioId),
     carregarGastos(usuarioId, mes, ultimoDoMes(mes)),
     carregarEntradas(usuarioId, mes, ultimoDoMes(mes)),
+    carregarGuardado(usuarioId, mes, ultimoDoMes(mes)),
   ]);
   return {
-    usuarioId, souEu, nome: nomeDe(ctx, usuarioId), hoje, mes, plano, fixos, gastos, entradas,
+    usuarioId, souEu, nome: nomeDe(ctx, usuarioId), hoje, mes, plano, fixos, gastos, entradas, depositos,
     // Copiado e ainda não conferido (meu), ou do mês anterior (do par).
     planoCopiado: Boolean(plano) && (plano.conferido === false || plano.mes !== mes),
-    resumo: possoGastar({ plano, fixos, gastos, entradas, hoje }),
+    resumo: possoGastar({ plano, fixos, gastos, entradas, depositos, hoje }),
   };
 }
 
@@ -79,6 +81,7 @@ export function cartaoPossoGastar(d) {
           <dt>Gastos fixos</dt><dd>− ${formatarReais(r.fixos)}</dd>
           <dt>Para a caixinha</dt><dd>− ${formatarReais(r.promessa)}</dd>
           <dt>Gastos anotados no mês</dt><dd>− ${formatarReais(r.gasto)}</dd>
+          ${r.alemDaPromessa ? `<dt>Guardado além da promessa</dt><dd>− ${formatarReais(r.alemDaPromessa)}</dd>` : ""}
           <dt><b>Ainda dá para gastar</b></dt><dd><b>${formatarReais(r.posso)}</b></dd>
         </dl>
       </details>

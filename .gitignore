@@ -15,3 +15,6 @@ especificacao-v1.md
 # Testes: dependências e fotos geradas
 testes/node_modules/
 testes/fotos/
+
+# SQL com dados reais do casal (saldos): roda só no Supabase, nunca vai para o GitHub
+*.local.sql

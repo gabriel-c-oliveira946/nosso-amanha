@@ -86,13 +86,14 @@ export function diasQueFaltam(hoje) {
 
 /**
  * Quanto ainda posso gastar no mês de `hoje` (seção 5.1):
- *   posso_gastar = renda - fixos ativos - promessa - gastos anotados no mês
+ *   posso_gastar = renda + entradas extras do mês - fixos ativos - promessa
+ *                  - gastos anotados no mês - depósitos na caixinha acima da promessa
  *   por_dia      = posso_gastar / dias que faltam no mês (contando hoje)
  * Cor (seção 4.2): verde; amarelo quando resta menos de 20% da renda livre
- * (renda livre = renda - fixos, como na seção 5.4); vermelho quando negativo.
+ * (renda + entradas extras - fixos); vermelho quando negativo.
  * Tudo em centavos. plano null -> null (sem plano, não há o que calcular).
  */
-export function possoGastar({ plano, fixos, gastos, entradas = [], hoje }) {
+export function possoGastar({ plano, fixos, gastos, entradas = [], depositos = [], hoje }) {
   if (!plano) return null;
   const mes = primeiroDoMes(hoje);
   const fim = ultimoDoMes(hoje);
@@ -104,13 +105,18 @@ export function possoGastar({ plano, fixos, gastos, entradas = [], hoje }) {
   const gasto = doMes(gastos);
   // Entradas extras do mês (seção 5.1): somam no que dá para gastar.
   const extras = doMes(entradas);
-  const posso = renda + extras - totalFixos - promessa - gasto;
+  // Depósitos na caixinha acima da promessa (Etapa 5): o que passou da
+  // promessa saiu do dinheiro do mês. depositos = os meus do mês que contam
+  // como guardado (sem rendimento, retirada nem saldo inicial).
+  const guardado = doMes(depositos);
+  const alemDaPromessa = Math.max(0, guardado - promessa);
+  const posso = renda + extras - totalFixos - promessa - gasto - alemDaPromessa;
   const dias = diasQueFaltam(hoje);
   // Renda livre = renda + entradas extras − gastos fixos (base do amarelo).
   const livre = renda + extras - totalFixos;
   const cor = posso < 0 ? "vermelho" : posso < 0.2 * livre ? "amarelo" : "verde";
   return {
-    renda, extras, fixos: totalFixos, promessa, gasto, posso, livre, cor,
+    renda, extras, fixos: totalFixos, promessa, gasto, guardado, alemDaPromessa, posso, livre, cor,
     diasQueFaltam: dias,
     // Por dia: só faz sentido com saldo positivo.
     porDia: posso > 0 ? Math.floor(posso / dias) : 0,

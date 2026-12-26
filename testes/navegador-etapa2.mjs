@@ -69,7 +69,7 @@ function responderSupabase(url, metodo, corpo, aceita) {
   if (rota === "/rest/v1/inscricoes_push") return [];
   if (rota === "/rest/v1/incentivos") return [];
   if (rota.startsWith("/functions/v1/enviar-lembretes")) return { notificacoes: 0 };
-  if (["/rest/v1/planos_mes", "/rest/v1/gastos_fixos", "/rest/v1/gastos", "/rest/v1/entradas"].includes(rota)) return [];
+  if (["/rest/v1/planos_mes", "/rest/v1/gastos_fixos", "/rest/v1/gastos", "/rest/v1/entradas", "/rest/v1/depositos", "/rest/v1/caixinhas"].includes(rota)) return [];
   if (rota === "/rest/v1/habitos") {
     const id = eqParam(u, "id");
     const lista = estado.habitos.filter((h) => !id || h.id === id);

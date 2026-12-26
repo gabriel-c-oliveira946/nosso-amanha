@@ -1,17 +1,19 @@
 // Tela "Dinheiro" (seção 4.4). Rotas:
 //   #/dinheiro            aba "Este mês": Posso gastar, gastos e entradas extras do mês, total por categoria
 //   #/dinheiro/plano      aba "Meu plano": renda, gastos fixos e promessa para a caixinha
-//   #/dinheiro/caixinha   aba "Caixinha" (Etapa 5)
+//   #/dinheiro/caixinha   aba "Caixinha" (Etapa 5a, em caixinha.js)
 // Cada um anota os próprios gastos e tem o próprio plano, mas os dois veem
 // tudo um do outro, só para leitura: o seletor "Eu / <par>" troca de quem são
 // os dados mostrados. O banco também impede editar os dados do outro.
-import { salvarPlano, salvarFixo, apagarFixo, salvarPreferencias } from "../supabase.js";
+import { salvarPlano, salvarFixo, apagarFixo, salvarPreferencias, carregarCaixinha, carregarPlanoAte } from "../supabase.js";
 import {
   formatarReais, formatarNumero, lerReais, lerPorcentagem, reais, centavos,
   promessaCentavos, totaisPorCategoria, nomeDoMes,
 } from "../dinheiro-calculo.js";
 import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
 import { carregarFinancas, cartaoPossoGastar, abrirDialogoGasto, abrirDialogoEntrada } from "./dinheiro-comum.js";
+import { mostrarCaixinha } from "./caixinha.js";
+import { metaDoMes } from "../caixinha-calculo.js";
 
 const ABAS = [["mes", "Este mês"], ["plano", "Meu plano"], ["caixinha", "Caixinha"]];
 
@@ -46,7 +48,7 @@ export async function mostrar(raiz, ctx, parametros = []) {
     }
     // Sem disparar o roteador: só troca o endereço, para o Voltar e o recarregar.
     history.replaceState(null, "", aba === "mes" ? "#/dinheiro" : "#/dinheiro/" + aba);
-    if (aba === "caixinha") return mostrarCaixinha(conteudo);
+    if (aba === "caixinha") return mostrarCaixinha(conteudo, ctx);
     conteudo.innerHTML = `<p class="suave">Carregando…</p>`;
     try {
       const dados = await carregarFinancas(ctx, quem);
@@ -211,6 +213,7 @@ function mostrarPlano(raiz, ctx, d, recarregar) {
                  value="${plano ? (tipo === "valor" ? formatarNumero(centavos(plano.promessa_valor)) : String(Number(plano.promessa_valor)).replace(".", ",")) : ""}">
         </label>
         <p class="suave dica" id="promessa-em-reais"></p>
+        <p class="aviso-meta" id="aviso-meta" hidden></p>
         <p class="suave dica">A promessa é escolha sua. Dá para mudar quando quiser.</p>
       </fieldset>
 
@@ -237,6 +240,7 @@ function mostrarPlano(raiz, ctx, d, recarregar) {
 
   const $ = (id) => raiz.querySelector("#" + id);
   let tipoPromessa = tipo;
+  avisoDaMeta($("aviso-meta"), ctx, d.mes);
 
   // Dia de guardar (seção 4.5): salva sozinho ao escolher.
   $("dia-deposito").onchange = async (ev) => {
@@ -318,6 +322,26 @@ function mostrarPlano(raiz, ctx, d, recarregar) {
   };
 
   ligarFixos(raiz, d.fixos, recarregar);
+}
+
+/**
+ * Seção 5.4: quem preenche a promessa primeiro deixa para o outro o aviso
+ * "Faltam R$ X para a meta do mês" (só o valor em reais, nunca porcentagem).
+ * Aparece quando há meta mensal e o par já tem plano. Se falhar, fica escondido.
+ */
+async function avisoDaMeta(caixa, ctx, mes) {
+  if (!ctx.parceiro) return;
+  try {
+    const [caixinha, planoPar] = await Promise.all([carregarCaixinha(), carregarPlanoAte(ctx.parceiro.id, mes)]);
+    const meta = caixinha ? metaDoMes(caixinha.metas, mes) : null;
+    if (meta === null || !planoPar) return;
+    const falta = meta - promessaCentavos(planoPar);
+    if (falta <= 0) return;
+    caixa.textContent = `Faltam ${formatarReais(falta)} para a meta do mês.`;
+    caixa.hidden = false;
+  } catch {
+    // Só um aviso: sem ele, o plano continua funcionando.
+  }
 }
 
 // ---- Gastos fixos ----
@@ -420,14 +444,4 @@ function ligarFixos(raiz, lista, recarregar) {
       }
     });
   };
-}
-
-// ---- Aba "Caixinha" (Etapa 5) ----
-
-function mostrarCaixinha(raiz) {
-  raiz.innerHTML = `
-    <section class="cartao vazio">
-      <h2>Caixinha</h2>
-      <p class="suave">Em breve: a meta de vocês, quanto já guardaram e as mensagens secretas dos marcos.</p>
-    </section>`;
 }

@@ -421,6 +421,73 @@ export async function apagarEntrada(id) {
   if (error) throw traduzir(error);
 }
 
+// ---- Caixinha do casal (Etapa 5a) ----
+// Uma por grupo. Os dois veem tudo; cada um registra e edita só os próprios
+// movimentos (o banco garante). Caixinha e meta mensal mudam pela função
+// salvar_caixinha, que guarda o histórico da meta mês a mês.
+
+/** A caixinha do meu grupo, com as metas mensais, ou null se ainda não existe. */
+export async function carregarCaixinha() {
+  const { data, error } = await supabase
+    .from("caixinhas")
+    .select("id, nome, meta_total, prazo, inicio, metas:metas_mensais(mes, valor)")
+    .limit(1)
+    .maybeSingle();
+  if (error) throw traduzir(error);
+  return data;
+}
+
+/** Cria ou edita a caixinha. meta_mensal null = sem meta. Valores em reais. */
+export async function salvarCaixinha({ nome, meta_total, prazo, meta_mensal }) {
+  const { data, error } = await supabase.rpc("salvar_caixinha", {
+    p_nome: nome, p_meta_total: meta_total, p_prazo: prazo || null, p_meta_mensal: meta_mensal ?? null,
+  });
+  if (error) throw traduzir(error);
+  return data;
+}
+
+/** Todos os movimentos da caixinha, mais recentes primeiro. */
+export async function carregarMovimentos(caixinhaId) {
+  const { data, error } = await supabase
+    .from("depositos")
+    .select("id, usuario_id, valor, tipo, data, obs, inicial, criado_em")
+    .eq("caixinha_id", caixinhaId)
+    .order("data", { ascending: false })
+    .order("criado_em", { ascending: false });
+  if (error) throw traduzir(error);
+  return data;
+}
+
+/**
+ * Registra (sem id) ou edita um movimento meu. tipo: "deposito" |
+ * "rendimento" | "retirada" (não muda depois de registrado).
+ */
+export async function salvarMovimento({ id, caixinha_id, valor, tipo, data, obs }) {
+  const { error } = id
+    ? await supabase.from("depositos").update({ valor, data, obs: obs || null }).eq("id", id)
+    : await supabase.from("depositos").insert({ caixinha_id, valor, tipo, data, obs: obs || null });
+  if (error) throw traduzir(error);
+}
+
+export async function apagarMovimento(id) {
+  const { error } = await supabase.from("depositos").delete().eq("id", id);
+  if (error) throw traduzir(error);
+}
+
+/** Depósitos de uma pessoa entre duas datas que contam como "guardado" (para o "Posso gastar"). */
+export async function carregarGuardado(usuarioId, desde, ate) {
+  const { data, error } = await supabase
+    .from("depositos")
+    .select("valor, data")
+    .eq("usuario_id", usuarioId)
+    .eq("tipo", "deposito")
+    .eq("inicial", false)
+    .gte("data", desde)
+    .lte("data", ate);
+  if (error) throw traduzir(error);
+  return data;
+}
+
 // ---- Erros em português ----
 
 const ERROS = [
@@ -444,6 +511,9 @@ const ERROS = [
   [/habito_nao_encontrado/, "Não achamos esse hábito. Ele pode ter sido apagado."],
   [/participantes_invalidos/, "Confira quem participa do hábito e tente de novo."],
   [/sem_grupo/, "Entre num espaço antes de criar hábitos."],
+  [/meta_total_invalida/, "Digite a meta total da caixinha."],
+  [/meta_mensal_invalida/, "A meta mensal precisa ser maior que zero (ou deixe em branco)."],
+  [/row-level security policy for table "depositos"/i, "Não deu para registrar na caixinha. Atualize a tela e tente de novo."],
   [/row-level security/i, "Este aparelho já está ligado a outra conta. Saia dela primeiro."],
 ];
 

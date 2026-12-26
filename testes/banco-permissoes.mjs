@@ -114,6 +114,23 @@ confere("salvarHabito com 3 horários (rpc)", await como(G, "select public.salva
 confere("carregarHabitos lê 'horarios'", await como(G, "select h.nome, p.horarios::text[] from public.habitos h join public.habito_participantes p on p.habito_id = h.id where h.nome = 'Creatina'"),
   (r) => r[0]?.horarios.length === 3);
 
+// ---- Etapa 5a: caixinha ----
+confere("salvarCaixinha (rpc) cria", await como(G, "select public.salvar_caixinha($1, $2, $3, $4) as id", ["", 30000, "2027-12-25", 1250]), (r) => !!r[0]?.id);
+confere("salvarCaixinha (rpc) da Ana edita a mesma", await como(A, "select public.salvar_caixinha($1, $2, $3, $4) as id", ["Nossa", 30000, null, 1400]), (r) => !!r[0]?.id);
+const caixinha = (await como(G, "select c.id, c.nome, c.meta_total, c.prazo, c.inicio, coalesce(json_agg(m) filter (where m.mes is not null), '[]') as metas from public.caixinhas c left join public.metas_mensais m on m.caixinha_id = c.id group by c.id"));
+confere("carregarCaixinha (select com as metas)", caixinha, (r) => r.length === 1 && r[0].metas.length === 1);
+const cx = caixinha[0]?.id;
+const dep = { caixinha_id: cx, valor: 1100, tipo: "deposito", data: "2026-12-26", obs: null };
+confere("salvarMovimento (insert caixinha_id, valor, tipo, data, obs)", await postgrest(G, { tabela: "depositos", metodo: "insert", corpo: dep }));
+confere("Atualizar saldo: rendimento", await postgrest(G, { tabela: "depositos", metodo: "insert", corpo: { ...dep, valor: 12.5, tipo: "rendimento", obs: "atualização de saldo" } }));
+confere("Retirar: retirada da Ana", await postgrest(A, { tabela: "depositos", metodo: "insert", corpo: { ...dep, valor: 50, tipo: "retirada", obs: "imprevisto" } }));
+const idDep = (await como(G, "select id from public.depositos where tipo = 'deposito'"))[0]?.id;
+confere("carregarMovimentos (select) — Ana vê os do Gabriel", await como(A, "select id, usuario_id, valor, tipo, data, obs, inicial, criado_em from public.depositos where caixinha_id = $1", [cx]), (r) => r.length === 3);
+confere("carregarGuardado (select com tipo e inicial)", await como(A, "select valor, data from public.depositos where usuario_id = $1 and tipo = 'deposito' and inicial = false", [G]), (r) => r.length === 1);
+confere("salvarMovimento (update valor, data, obs)", await postgrest(G, { tabela: "depositos", metodo: "update", corpo: { valor: 1200, data: "2026-12-26", obs: "salário" }, id: idDep, retorno: "id" }), (r) => r.length === 1);
+confere("Ana não edita o depósito do Gabriel (0 linhas)", await postgrest(A, { tabela: "depositos", metodo: "update", corpo: { valor: 1, data: "2026-12-26", obs: null }, id: idDep, retorno: "id" }), (r) => r.length === 0);
+confere("apagarMovimento (delete)", await postgrest(G, { tabela: "depositos", metodo: "delete", id: idDep, retorno: "id" }), (r) => r.length === 1);
+
 // ---- etapas anteriores, mesmas regras ----
 const insc = { endpoint: "https://push.exemplo/1", p256dh: "p", auth: "a", aparelho: "Android", ultimo_erro: null };
 confere("salvarInscricao (upsert) cria", await postgrest(G, { tabela: "inscricoes_push", metodo: "upsert", corpo: insc, alvo: "endpoint" }));
@@ -154,6 +171,9 @@ await negado("trocar o dono de um fixo continua proibido", "update public.gastos
 await negado("mudar criado_em do plano continua proibido", "update public.planos_mes set criado_em = now()");
 await negado("trocar o dono de uma entrada é proibido", "update public.entradas set usuario_id = $1", [A]);
 await negado("mudar criado_em de uma entrada é proibido", "update public.entradas set criado_em = now()");
+await negado("mudar a caixinha direto na tabela é proibido (só pelo salvar_caixinha)", "update public.caixinhas set meta_total = 1");
+await negado("marcar um movimento como saldo inicial é proibido", "update public.depositos set inicial = true");
+await negado("mudar o tipo de um movimento é proibido", "update public.depositos set tipo = 'deposito'");
 await negado("mexer nos horários direto na tabela é proibido (só pelo salvar_habito)", "update public.habito_participantes set horarios = '{}'");
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : "\nTudo certo.");

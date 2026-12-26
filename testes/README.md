@@ -43,9 +43,10 @@ Supabase. Testam RLS, permissões e funções como cada pessoa logada.
 | `banco-etapa4.mjs` | Plano do mês, gastos fixos e gastos |
 | `banco-etapa3.mjs` | Lembretes (horário, fuso, modo semanal, gastos, dia de guardar), incentivos, avisos de hábito "Nosso" e a fila de envio |
 | `banco-etapa4-2.mjs` | Entradas extras e até 5 horários por hábito: conversão do horário antigo, um lembrete por horário (que abre o hábito) e nenhum depois de marcar |
+| `banco-etapa5a.mjs` | Caixinha: criar e editar (com o histórico da meta mensal), depósitos, rendimentos e retiradas (cada um mexe só nos seus), e o lembrete do dia de guardar só sem depósito no mês |
 | `banco-permissoes.mjs` | Cada gravação do app com o SQL que o PostgREST gera (upsert, insert, update, delete) |
 
-`banco-etapa3.mjs`, `banco-etapa4-2.mjs` e `banco-permissoes.mjs` carregam
+`banco-etapa3.mjs`, `banco-etapa4-2.mjs`, `banco-etapa5a.mjs` e `banco-permissoes.mjs` carregam
 as migrações da pasta (`banco-etapa4-2.mjs` roda a da 4.2 por último, depois de
 criar dados no formato antigo) (os outros têm a lista fixa da própria etapa). A base comum dos testes
 novos está em `_banco.mjs`. Para ver o erro que uma migração corrige, rode
@@ -61,6 +62,7 @@ Testam as contas do app direto em `../js`:
 
 - `calculo-habitos.mjs`: dias, semanas, sequência e porcentagem.
 - `calculo-dinheiro.mjs`: centavos, formato em reais e "Posso gastar" (com as entradas extras).
+- `calculo-caixinha.mjs`: saldo, histórico mês a mês sem contar o déficit duas vezes, promessas x meta, "Sugerir divisão" e o desconto no "Posso gastar".
 
 ### Edge Function (`funcao-enviar-lembretes.test.ts`)
 
@@ -82,6 +84,7 @@ Abrem o app no Chrome sem janela, num celular simulado, com o Supabase falso
 | `navegador-etapa2-1.mjs` | Modo semanal (relógio fixo) |
 | `navegador-etapa4.mjs` | "Posso gastar", "+ Gasto", plano e gastos fixos (relógio fixo em 20/12/2026) |
 | `navegador-etapa3.mjs` | "Dar um incentivo", aviso ao marcar hábito "Nosso", "Salvar e anotar outro", lembretes nos Ajustes e "Dia de guardar" (relógio fixo em 22/12/2026) |
+| `navegador-etapa5a.mjs` | Caixinha: "Juntos guardamos", "Ver detalhes", "Este mês" e "Sugerir divisão", histórico, Guardar, Retirar, Atualizar saldo, editar metas, criar a caixinha e o aviso no Meu plano (relógio fixo em 10/02/2027) |
 | `navegador-etapa4-2.mjs` | "+ Entrada" e a lista verde, vários horários no formulário e "Marcar como feito hoje" no detalhe do hábito (relógio fixo em 22/12/2026) |
 
 Usam a porta 8899; não rode dois ao mesmo tempo.

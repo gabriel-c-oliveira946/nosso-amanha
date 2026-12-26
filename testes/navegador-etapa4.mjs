@@ -73,7 +73,7 @@ function responder(url, metodo, corpo, aceita, prefer) {
     ];
   }
   if (rota === "/rest/v1/grupos") return umOuLista([GRUPO]);
-  if (["/rest/v1/inscricoes_push", "/rest/v1/habitos", "/rest/v1/habito_registros", "/rest/v1/incentivos", "/rest/v1/entradas"].includes(rota)) return umOuLista([]);
+  if (["/rest/v1/inscricoes_push", "/rest/v1/habitos", "/rest/v1/habito_registros", "/rest/v1/incentivos", "/rest/v1/entradas", "/rest/v1/depositos", "/rest/v1/caixinhas"].includes(rota)) return umOuLista([]);
   if (rota.startsWith("/functions/v1/enviar-lembretes")) return { notificacoes: 0 };
 
   const tabelas = { "/rest/v1/planos_mes": "planos", "/rest/v1/gastos_fixos": "fixos", "/rest/v1/gastos": "gastos" };
@@ -319,7 +319,7 @@ confere("Hoje recalcula com plano e fixos novos: R$ 1.440,10, verde e sem aviso"
 
 // ---- Caixinha ----
 await ir("#/dinheiro/caixinha");
-confere("aba Caixinha continua para a Etapa 5, sem seletor", (await texto()).includes("mensagens secretas") && await pagina.$eval(".seletor-quem", (e) => e.hidden));
+confere("aba Caixinha sem caixinha ainda: formulário para criar, sem seletor", (await texto()).includes("Criar a caixinha de vocês") && await pagina.$eval(".seletor-quem", (e) => e.hidden));
 
 // ---- sem plano nenhum ----
 estado.planos = estado.planos.filter((p) => p.usuario_id !== EU);

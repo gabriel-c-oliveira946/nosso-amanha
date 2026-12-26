@@ -91,7 +91,7 @@ function responder(url, metodo, corpo, aceita, prefer) {
     ];
   }
   if (rota === "/rest/v1/grupos") return umOuLista([GRUPO]);
-  if (rota === "/rest/v1/inscricoes_push" || rota === "/rest/v1/incentivos") return umOuLista([]);
+  if (rota === "/rest/v1/inscricoes_push" || rota === "/rest/v1/incentivos" || rota === "/rest/v1/depositos" || rota === "/rest/v1/caixinhas") return umOuLista([]);
   if (rota === "/rest/v1/habitos") {
     const id = eq(u, "id");
     return umOuLista(estado.habitos.filter((h) => !id || h.id === id));

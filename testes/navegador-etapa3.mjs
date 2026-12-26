@@ -78,7 +78,7 @@ function responder(url, metodo, corpo, aceita) {
     ];
   }
   if (rota === "/rest/v1/grupos") return umOuLista([GRUPO]);
-  if (rota === "/rest/v1/inscricoes_push" || rota === "/rest/v1/planos_mes" || rota === "/rest/v1/gastos_fixos" || rota === "/rest/v1/entradas") return umOuLista([]);
+  if (rota === "/rest/v1/inscricoes_push" || rota === "/rest/v1/planos_mes" || rota === "/rest/v1/gastos_fixos" || rota === "/rest/v1/entradas" || rota === "/rest/v1/depositos" || rota === "/rest/v1/caixinhas") return umOuLista([]);
   if (rota === "/rest/v1/habitos") {
     const id = eq(u, "id");
     return umOuLista(estado.habitos.filter((h) => !id || h.id === id));

@@ -52,6 +52,7 @@ function responderSupabase(url, metodo, corpo, aceita) {
   }
   if (rota === "/rest/v1/grupos") return objeto ? estado.grupo : [estado.grupo];
   if (rota === "/rest/v1/inscricoes_push") return [];
+  if (rota === "/rest/v1/caixinhas") return objeto ? null : [];
   return { erro: "rota não simulada " + rota };
 }
 
@@ -120,7 +121,8 @@ await pagina.click('a[data-rota="dinheiro"]');
 await espera(400);
 confere("navega para Dinheiro com 3 abas", (await pagina.$$("[data-aba]")).length === 3);
 await pagina.click('[data-aba="caixinha"]');
-confere("aba Caixinha abre", (await texto()).includes("mensagens secretas"));
+await espera(400);
+confere("aba Caixinha abre (sem caixinha ainda: formulário para criar)", (await texto()).includes("Criar a caixinha de vocês"));
 await pagina.click('a[data-rota="habitos"]');
 await espera(400);
 confere("navega para Hábitos", (await texto()).includes("Hábitos"));
