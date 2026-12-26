@@ -131,6 +131,24 @@ confere("salvarMovimento (update valor, data, obs)", await postgrest(G, { tabela
 confere("Ana não edita o depósito do Gabriel (0 linhas)", await postgrest(A, { tabela: "depositos", metodo: "update", corpo: { valor: 1, data: "2026-12-26", obs: null }, id: idDep, retorno: "id" }), (r) => r.length === 0);
 confere("apagarMovimento (delete)", await postgrest(G, { tabela: "depositos", metodo: "delete", id: idDep, retorno: "id" }), (r) => r.length === 1);
 
+// ---- Etapa 5b: marcos com mensagem secreta ----
+// Sem .select() o PostgREST gera "returning 1": não precisa ler a mensagem.
+const marco = { caixinha_id: cx, valor: 15000, mensagem: "Chegamos nos 15 mil!" };
+confere("salvarMarco (insert caixinha_id, valor, mensagem; returning 1)", await postgrest(A, { tabela: "marcos", metodo: "insert", corpo: marco, retorno: "1" }));
+confere("verMarcos (rpc ver_marcos) — Gabriel vê o marco sem a mensagem", await como(G, "select * from public.ver_marcos($1)", [cx]), (r) => r.length === 1 && r[0].mensagem === null);
+const idMarco = (await como(A, "select id from public.ver_marcos($1)", [cx]))[0]?.id;
+confere("salvarMarco (update valor, mensagem; .select('id'))", await postgrest(A, { tabela: "marcos", metodo: "update", corpo: { valor: 16000, mensagem: "16 mil!" }, id: idMarco, retorno: "id" }), (r) => r.length === 1);
+confere("Gabriel não edita o marco da Ana (0 linhas)", await postgrest(G, { tabela: "marcos", metodo: "update", corpo: { valor: 17000, mensagem: "x" }, id: idMarco, retorno: "id" }), (r) => r.length === 0);
+confere("o depósito que bate o marco (o gatilho avisa sem erro de permissão)", await postgrest(G, { tabela: "depositos", metodo: "insert", corpo: { ...dep, valor: 17000 } }));
+confere("…e o marco atingido não muda mais (0 linhas)", await postgrest(A, { tabela: "marcos", metodo: "update", corpo: { valor: 16000, mensagem: "outra" }, id: idMarco, retorno: "id" }), (r) => r.length === 0);
+confere("Gabriel não apaga o marco atingido da Ana (0 linhas)", await postgrest(G, { tabela: "marcos", metodo: "delete", id: idMarco, retorno: "id" }), (r) => r.length === 0);
+confere("apagarMarco (delete; .select('id')) de um marco atingido, por quem escreveu", await postgrest(A, { tabela: "marcos", metodo: "delete", id: idMarco, retorno: "id" }), (r) => r.length === 1);
+confere("apagarMarco (delete; .select('id')) de um marco ainda não atingido", await (async () => {
+  await postgrest(G, { tabela: "marcos", metodo: "insert", corpo: { ...marco, valor: 25000 }, retorno: "1" });
+  const id = (await como(G, "select id from public.ver_marcos($1) where valor = 25000", [cx]))[0]?.id;
+  return postgrest(G, { tabela: "marcos", metodo: "delete", id, retorno: "id" });
+})(), (r) => r.length === 1);
+
 // ---- etapas anteriores, mesmas regras ----
 const insc = { endpoint: "https://push.exemplo/1", p256dh: "p", auth: "a", aparelho: "Android", ultimo_erro: null };
 confere("salvarInscricao (upsert) cria", await postgrest(G, { tabela: "inscricoes_push", metodo: "upsert", corpo: insc, alvo: "endpoint" }));

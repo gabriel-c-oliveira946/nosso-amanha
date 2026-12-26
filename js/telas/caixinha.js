@@ -3,10 +3,11 @@
 // bloco "Este mês" com as promessas x meta mensal e "Sugerir divisão"
 // (seção 5.4), histórico mês a mês (seção 5.2), movimentos e os botões
 // "Guardar", "Retirar" e "Atualizar saldo".
-// A jornada e os marcos com mensagem secreta ficam para a Etapa 5b.
+// Etapa 5b: a jornada da meta e os marcos com mensagem secreta (jornada.js),
+// a comemoração do marco atingido e o resumo da caixinha na tela Hoje.
 import {
   carregarCaixinha, salvarCaixinha, carregarMovimentos, salvarMovimento, apagarMovimento,
-  carregarPlanoAte, carregarFixos,
+  carregarPlanoAte, carregarFixos, verMarcos, enviarAvisosAgora,
 } from "../supabase.js";
 import { hojeNoFuso, primeiroDoMes, somarDias } from "../habitos-calculo.js";
 import {
@@ -14,10 +15,14 @@ import {
 } from "../dinheiro-calculo.js";
 import {
   saldo, saldoPorPessoa, metaDoMes, progresso, historico, compararPromessas, sugerirDivisao,
-  guardadoNoMes, inicioDoHistorico,
+  guardadoNoMes, inicioDoHistorico, valorAlto,
 } from "../caixinha-calculo.js";
 import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
 import { nomeDe } from "./habitos-comum.js";
+import {
+  blocoJornada, ligarJornada, prepararMarcos, comemorarMarcosNovos, textoProximoMarco, mensagemNovaDoPar,
+} from "./jornada.js";
+import { proximoMarco } from "../jornada-calculo.js";
 
 const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const dataLonga = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
@@ -32,13 +37,14 @@ export async function mostrarCaixinha(raiz, ctx) {
   const hoje = hojeNoFuso(ctx.perfil.fuso_horario);
   const mes = primeiroDoMes(hoje);
 
-  let caixinha, movimentos, planos, fixos;
+  let caixinha, movimentos, planos, fixos, marcos;
   try {
     caixinha = await carregarCaixinha();
     if (!caixinha) return mostrarFormulario(raiz, ctx, { caixinha: null, aoSalvar: recarregar });
     const pessoas = [eu, ...(par ? [par.id] : [])];
-    [movimentos, planos, fixos] = await Promise.all([
+    [movimentos, marcos, planos, fixos] = await Promise.all([
       carregarMovimentos(caixinha.id),
+      verMarcos(caixinha.id).then(prepararMarcos),
       Promise.all(pessoas.map((id) => carregarPlanoAte(id, mes))),
       Promise.all(pessoas.map((id) => carregarFixos(id))),
     ]);
@@ -80,6 +86,8 @@ export async function mostrarCaixinha(raiz, ctx) {
     </div>
     <button class="botao secundario botao-saldo" id="atualizar-saldo">Atualizar saldo</button>
 
+    ${blocoJornada(ctx, { caixinha, marcos, total })}
+
     ${blocoEsteMes(ctx, { mes, metaMes, planos, guardadoNoMes: guardadoEsteMes })}
     ${blocoHistorico(hist, inicioDoHistorico(caixinha))}
     ${blocoMovimentos(ctx, movimentos)}
@@ -89,12 +97,17 @@ export async function mostrarCaixinha(raiz, ctx) {
     </div>`;
 
   const $ = (id) => raiz.querySelector("#" + id);
+  // Se um movimento fizer a caixinha chegar a um marco, o banco já põe o aviso
+  // na fila: pede para enviar agora, sem esperar o minuto do cron.
+  const depoisDoMovimento = () => { if (proximoMarco(marcos)) enviarAvisosAgora(); recarregar(); };
   const abrirDialogo = (modo, movimento = null) => abrirDialogoMovimento(ctx, {
-    modo, caixinha, movimento, total, meuSaldo: porPessoa.get(eu) ?? 0, aoSalvar: recarregar,
+    modo, caixinha, movimento, total, meuSaldo: porPessoa.get(eu) ?? 0, metaMes, aoSalvar: depoisDoMovimento,
   });
   $("guardar").onclick = () => abrirDialogo("deposito");
   $("retirar").onclick = () => abrirDialogo("retirada");
   $("atualizar-saldo").onclick = () => abrirDialogo("saldo");
+  ligarJornada($("jornada"), ctx, { caixinha, marcos, total, aoMudar: recarregar });
+  comemorarMarcosNovos(ctx, marcos);
   $("editar-metas").onclick = () => mostrarFormulario($("metas-caixinha"), ctx, { caixinha, metaMes, aoSalvar: recarregar, aoCancelar: recarregar });
 
   raiz.querySelector(".lista-movimentos")?.addEventListener("click", (ev) => {
@@ -321,9 +334,10 @@ const NOMES_TIPO = { deposito: "depósito", rendimento: "rendimento", retirada: 
 /**
  * modo: "deposito" (Guardar), "retirada" (Retirar), "saldo" (Atualizar saldo)
  * ou "editar" (um movimento meu). total = o que há na caixinha; meuSaldo = o
- * que o app conta como guardado por mim.
+ * que o app conta como guardado por mim. metaMes = meta mensal do casal
+ * (centavos ou null): acima do dobro dela, pede confirmação antes de guardar.
  */
-export function abrirDialogoMovimento(ctx, { modo, caixinha, movimento = null, total, meuSaldo, aoSalvar }) {
+export function abrirDialogoMovimento(ctx, { modo, caixinha, movimento = null, total, meuSaldo, metaMes = null, aoSalvar }) {
   const hoje = hojeNoFuso(ctx.perfil.fuso_horario);
   const ontem = somarDias(hoje, -1);
   const tipo = modo === "editar" ? movimento.tipo : modo;
@@ -449,6 +463,9 @@ export function abrirDialogoMovimento(ctx, { modo, caixinha, movimento = null, t
     }
   });
 
+  // Valor acima do dobro da meta mensal: confirma (pode ser um zero a mais).
+  const confirmaValorAlto = (v) => !valorAlto(v, metaMes) || confirm(`Confirma guardar ${formatarReais(v)}?`);
+
   dialogo.querySelector("form").onsubmit = (ev) => {
     ev.preventDefault();
     const msg = $("msg-movimento");
@@ -456,6 +473,7 @@ export function abrirDialogoMovimento(ctx, { modo, caixinha, movimento = null, t
       const dif = valor - meuSaldo;
       if (dif === 0) { fechar(); aviso("Está tudo certo: o saldo é o mesmo ✓"); return; }
       if (dif > 0) {
+        if (!confirmaValorAlto(dif)) return;
         return gravar({ caixinha_id: caixinha.id, valor: reais(dif), tipo: "rendimento", data: hoje, obs: "atualização de saldo" },
           `Rendeu ${formatarReais(dif)} ✓`);
       }
@@ -473,8 +491,11 @@ export function abrirDialogoMovimento(ctx, { modo, caixinha, movimento = null, t
         "Retirada registrada. Tudo bem: é para isso que vocês guardaram 💛");
     }
     if (modo === "deposito") {
+      if (!confirmaValorAlto(valor)) return;
       return gravar({ caixinha_id: caixinha.id, valor: reais(valor), tipo: "deposito", data, obs }, `Guardado: ${formatarReais(valor)} 💛`);
     }
+    // Editar: só pergunta se o valor mudou (mudar a data ou a observação não pede).
+    if (tipo !== "retirada" && valor !== centavos(movimento.valor) && !confirmaValorAlto(valor)) return;
     return gravar({ id: movimento.id, valor: reais(valor), data, obs }, "Movimento atualizado ✓");
   };
 
@@ -496,4 +517,43 @@ export function abrirDialogoMovimento(ctx, { modo, caixinha, movimento = null, t
 
   dialogo.showModal();
   return dialogo;
+}
+
+// ---- Resumo na tela Hoje (seção 4.2): barra de progresso e o próximo marco ----
+
+export async function desenharResumoCaixinha(caixa, ctx) {
+  try {
+    const caixinha = await carregarCaixinha();
+    if (!caixinha) {
+      caixa.innerHTML = `
+        <section class="cartao resumo-caixinha" id="resumo-caixinha">
+          <h2>Caixinha</h2>
+          <p class="suave">Criem a caixinha de vocês: a meta, quanto querem guardar por mês e os marcos com mensagem secreta.</p>
+          <a class="botao secundario" href="#/dinheiro/caixinha">Criar a caixinha</a>
+        </section>`;
+      return;
+    }
+    const [movimentos, marcos] = await Promise.all([
+      carregarMovimentos(caixinha.id), verMarcos(caixinha.id).then(prepararMarcos),
+    ]);
+    const total = saldo(movimentos);
+    const meta = centavos(caixinha.meta_total);
+    const pct = progresso(total, meta);
+    const nova = mensagemNovaDoPar(ctx, marcos);
+    caixa.innerHTML = `
+      <section class="cartao resumo-caixinha" id="resumo-caixinha">
+        <h2>Caixinha</h2>
+        <p class="resumo-total">${ctx.parceiro ? "Juntos guardamos" : "Na caixinha"} <b>${formatarReais(total)}</b></p>
+        <div class="barra-meta" role="progressbar" aria-label="Progresso da meta" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(pct)}">
+          <i style="width:${pct}%"></i>
+        </div>
+        <p class="suave resumo-pct">${Math.floor(pct)}% de ${formatarReais(meta)}</p>
+        <p class="proximo-marco" id="resumo-proximo">${textoProximoMarco(ctx, { marcos, total, meta })}</p>
+        ${nova ? `<p class="novo-marco" id="mensagem-nova">💌 Vocês chegaram a ${formatarReais(nova.valor)}!
+          ${escapar(nomeDe(ctx, nova.escrito_por))} deixou uma mensagem para você.</p>` : ""}
+        <a class="botao ${nova ? "" : "secundario"}" href="#/dinheiro/caixinha">${nova ? "Ler a mensagem" : "Ver a caixinha"}</a>
+      </section>`;
+  } catch (e) {
+    caixa.innerHTML = `<section class="cartao resumo-caixinha"><h2>Caixinha</h2><p class="msg erro">${escapar(e.message)}</p></section>`;
+  }
 }

@@ -5,13 +5,14 @@
 // Etapa 4: cartão "Posso gastar" e botão "+ Gasto" no topo.
 // Etapa 3: "Dar um incentivo" nos hábitos que o par ainda não fez, e
 // #/hoje/gasto (toque no lembrete "Anotou seus gastos de hoje?") abre o + Gasto.
-// Caixinha chega na Etapa 5.
+// Etapa 5b: resumo da caixinha (barra de progresso e o próximo marco).
 import { carregarHabitos, carregarRegistros } from "../supabase.js";
 import {
   somarDias, vale, descreverHorarios, ehSemanal, situacaoDaSemana, ehDiaExtra, segundaDaSemana, diaDaSemana,
 } from "../habitos-calculo.js";
 import { escapar, hojePorExtenso, saudacao } from "../util.js";
 import { carregarFinancas, cartaoPossoGastar, abrirDialogoGasto } from "./dinheiro-comum.js";
+import { desenharResumoCaixinha } from "./caixinha.js";
 import {
   prepararHabito, indiceDeRegistros, chave, etiquetaTipo, alternarFeito, ICONE_CHECK,
   datasFeitas, pendenteHoje, carregarIncentivadosHoje, botaoIncentivo, ligarIncentivos,
@@ -52,10 +53,9 @@ export async function mostrar(raiz, ctx, parametros = []) {
         <p class="suave">Carregando…</p>
       </section>` : ""}
 
-    <section class="cartao vazio">
-      <h2>Caixinha</h2>
-      <p class="suave">Em breve: quanto vocês já guardaram juntos e o próximo marco.</p>
-    </section>`;
+    <div id="caixinha-hoje">
+      <section class="cartao resumo-caixinha"><h2>Caixinha</h2><p class="suave">Carregando…</p></section>
+    </div>`;
 
   const $ = (id) => raiz.querySelector("#" + id);
 
@@ -68,6 +68,7 @@ export async function mostrar(raiz, ctx, parametros = []) {
     }
   };
   const financas = desenharFinancas();
+  const caixinha = desenharResumoCaixinha($("caixinha-hoje"), ctx);
   $("mais-gasto").onclick = () => abrirDialogoGasto(ctx, { aoSalvar: desenharFinancas });
   if (parametros[0] === "gasto") {
     // Veio do lembrete de gastos: abre o teclado e deixa o endereço normal.
@@ -100,7 +101,7 @@ export async function mostrar(raiz, ctx, parametros = []) {
   desenharMeus($("meus-habitos"), ctx, habitos, feitos);
   desenharOntem($("ontem"), ctx, habitos, feitos);
   if (par) desenharDoPar($("habitos-par"), ctx, par, habitos, feitos, incentivados);
-  await financas;
+  await Promise.all([financas, caixinha]);
 }
 
 // ---- Como está o hábito hoje para uma pessoa ----

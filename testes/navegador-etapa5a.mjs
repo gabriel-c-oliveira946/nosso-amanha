@@ -97,6 +97,7 @@ function responder(url, metodo, corpo, aceita, prefer) {
   if (rota === "/rest/v1/caixinhas") {
     return umOuLista(estado.caixinha ? [{ ...estado.caixinha, metas: estado.metas.map(({ mes, valor }) => ({ mes, valor })) }] : []);
   }
+  if (rota === "/rest/v1/rpc/ver_marcos") return []; // marcos: Etapa 5b
   if (rota === "/rest/v1/rpc/salvar_caixinha") {
     const mes = HOJE.slice(0, 8) + "01";
     if (!estado.caixinha) estado.caixinha = { ...CAIXINHA, inicio: mes };

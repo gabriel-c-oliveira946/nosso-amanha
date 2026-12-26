@@ -488,6 +488,40 @@ export async function carregarGuardado(usuarioId, desde, ate) {
   return data;
 }
 
+// ---- Marcos com mensagem secreta (Etapa 5b) ----
+// A mensagem não pode ser lida direto na tabela: vem da função ver_marcos,
+// que a esconde do parceiro até o marco ser atingido (seção 7).
+
+/** Marcos da caixinha, do menor para o maior. mensagem = null se ainda é segredo. */
+export async function verMarcos(caixinhaId) {
+  const { data, error } = await supabase.rpc("ver_marcos", { p_caixinha: caixinhaId });
+  if (error) throw traduzir(error);
+  return data ?? [];
+}
+
+/** Cria (sem id) ou edita um marco meu ainda não atingido. Valor em reais. */
+export async function salvarMarco({ id, caixinha_id, valor, mensagem }) {
+  if (!id) {
+    // Sem .select(): a coluna mensagem não pode ser lida de volta.
+    const { error } = await supabase.from("marcos").insert({ caixinha_id, valor, mensagem });
+    if (error) throw traduzir(error);
+    return;
+  }
+  const { data, error } = await supabase.from("marcos").update({ valor, mensagem }).eq("id", id).select("id");
+  if (error) throw traduzir(error);
+  if (!data?.length) throw new Error(MARCO_FECHADO);
+}
+
+/** Apaga um marco meu, atingido ou não. */
+export async function apagarMarco(id) {
+  const { data, error } = await supabase.from("marcos").delete().eq("id", id).select("id");
+  if (error) throw traduzir(error);
+  if (!data?.length) throw new Error("Esse marco já foi apagado. Atualize a tela.");
+}
+
+// O banco não deixa editar um marco já atingido: a mudança não acha a linha.
+const MARCO_FECHADO = "Esse marco já foi atingido e não muda mais. Atualize a tela.";
+
 // ---- Erros em português ----
 
 const ERROS = [
@@ -513,6 +547,10 @@ const ERROS = [
   [/sem_grupo/, "Entre num espaço antes de criar hábitos."],
   [/meta_total_invalida/, "Digite a meta total da caixinha."],
   [/meta_mensal_invalida/, "A meta mensal precisa ser maior que zero (ou deixe em branco)."],
+  [/marco_ja_atingido/, "A caixinha já passou desse valor. Escolha um valor maior que o que vocês têm hoje."],
+  [/marco_acima_da_meta/, "O marco precisa ser no máximo a meta total. Para ir além, aumente a meta em “Editar meta”."],
+  [/marcos_mensagem_check/, "Escreva a mensagem (até 2.000 letras)."],
+  [/row-level security policy for table "marcos"/i, "Não deu para salvar o marco. Atualize a tela e tente de novo."],
   [/row-level security policy for table "depositos"/i, "Não deu para registrar na caixinha. Atualize a tela e tente de novo."],
   [/row-level security/i, "Este aparelho já está ligado a outra conta. Saia dela primeiro."],
 ];

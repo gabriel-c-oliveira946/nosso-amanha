@@ -79,5 +79,9 @@ const acima = possoGastar({ plano, fixos: [], gastos: [], hoje: "2026-12-20",
 ok("guardar a promessa não muda o 'Posso gastar' (ela já estava descontada)", [base.posso, igual.posso, igual.alemDaPromessa], [390000, 390000, 0]);
 ok("guardar 400 além da promessa desconta 400 (depósito de novembro não conta)", [acima.guardado, acima.alemDaPromessa, acima.posso], [150000, 40000, 350000]);
 
+// ---- Confirmação de valor alto (mais que o dobro da meta mensal) ----
+ok("meta 1.250: 2.500 não pede, 2.500,01 pede", [c.valorAlto(250000, 125000), c.valorAlto(250001, 125000)], [false, true]);
+ok("sem meta mensal (ou meta zero): nunca pede", [c.valorAlto(99999999, null), c.valorAlto(99999999, 0)], [false, false]);
+
 console.log(f ? f + " FALHA(S)" : "Tudo certo.");
 process.exit(f ? 1 : 0);

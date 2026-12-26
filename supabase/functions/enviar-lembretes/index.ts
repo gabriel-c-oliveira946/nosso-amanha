@@ -1,12 +1,14 @@
 // Edge Function "enviar-lembretes" (Etapa 3, seção 6).
 // Envia tudo o que está na fila "notificacoes": lembretes de hábito, "Anotou
-// seus gastos de hoje?", dia do depósito, incentivos e avisos de hábito "Nosso".
+// seus gastos de hoje?", dia do depósito, incentivos, avisos de hábito "Nosso"
+// e marco da caixinha atingido (Etapa 5b).
 // As regras (quem recebe, quando, validade) ficam no banco, na função
 // preparar_notificacoes. Esta função só envia.
 //
 // Quem chama:
 //   * o pg_cron, a cada minuto, com o header x-segredo-cron;
-//   * o app, logo depois de um incentivo ou de marcar um hábito "Nosso", com o
+//   * o app, logo depois de um incentivo, de marcar um hábito "Nosso" ou de um
+//     movimento na caixinha que pode bater um marco, com o
 //     login da pessoa (para o aviso chegar na hora, sem esperar o minuto).
 //     Isso só adianta o envio do que já está na fila: é seguro.
 // "Verify JWT" fica DESLIGADO no painel: a função confere sozinha.

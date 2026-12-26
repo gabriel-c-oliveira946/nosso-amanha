@@ -37,6 +37,15 @@ export function metaDoMes(metas, mes) {
   return linha && linha.valor !== null ? centavos(linha.valor) : null;
 }
 
+/**
+ * Guardar mais que o dobro da meta mensal pode ser erro de digitação (e um
+ * erro desses pode até liberar a mensagem de um marco antes da hora): a tela
+ * pede confirmação. Sem meta mensal, não pede.
+ */
+export function valorAlto(valor, metaMes) {
+  return metaMes > 0 && valor > 2 * metaMes;
+}
+
 /** Porcentagem da meta total já guardada, de 0 a 100 (para a barra). */
 export function progresso(total, meta) {
   if (!meta || meta <= 0) return 0;
