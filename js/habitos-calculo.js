@@ -47,8 +47,28 @@ export function somarMeses(iso, n) {
 //   "semana" (Algumas vezes por semana): vezes_semana = meta na semana de
 //            segunda a domingo; dias_semana = dias preferidos (só lembretes).
 // participante: { frequencia, vezes_semana, dias_semana, inicio: "AAAA-MM-DD" }
+// inicio = o primeiro dia que conta (ver inicioDoHabito).
 
 export const ehSemanal = (participante) => participante.frequencia === "semana";
+
+/**
+ * Primeiro dia em que o hábito vale para a pessoa: o dia em que ela entrou
+ * nele ou o "Começa em" que ela escolheu, o que vier depois. Antes disso, o
+ * hábito não entra na porcentagem nem na sequência.
+ */
+export function inicioDoHabito(entrada, comecaEm) {
+  return comecaEm && comecaEm > entrada ? comecaEm : entrada;
+}
+
+/** "2027-01-05" -> "05/01" */
+export function diaEMes(iso) {
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+}
+
+/** "começa em 05/01" se o hábito ainda não começou para a pessoa; senão "". */
+export function textoComecaEm(participante) {
+  return participante.inicio > participante.hoje ? `começa em ${diaEMes(participante.inicio)}` : "";
+}
 
 /** Segunda-feira da semana (segunda a domingo) que contém o dia. */
 export function segundaDaSemana(iso) {

@@ -189,7 +189,7 @@ export function enviarAvisosAgora() {
 
 const CAMPOS_HABITO =
   "id, criado_em, criado_por, nome, tipo, ativo, " +
-  "participantes:habito_participantes(usuario_id, criado_em, frequencia, vezes_semana, dias_semana, horarios, lembrete, detalhe)";
+  "participantes:habito_participantes(usuario_id, criado_em, frequencia, vezes_semana, dias_semana, horarios, lembrete, detalhe, comeca_em)";
 
 /** Todos os hábitos do grupo (ativos e arquivados), com os participantes. */
 export async function carregarHabitos(grupoId) {
@@ -229,7 +229,7 @@ export async function carregarRegistros(habitoIds, desde) {
 /**
  * Cria (id nulo) ou edita um hábito. participantes: [{ usuario_id,
  * frequencia ("dias" | "semana"), vezes_semana, dias_semana, horarios (até 5),
- * lembrete, detalhe }]. Devolve o id.
+ * lembrete, detalhe, comeca_em ("AAAA-MM-DD" ou null) }]. Devolve o id.
  */
 export async function salvarHabito({ id, nome, tipo, participantes }) {
   const { data, error } = await supabase.rpc("salvar_habito", {
@@ -539,6 +539,7 @@ const ERROS = [
   [/nome_vazio/, "Dê um nome ao hábito."],
   [/dias_vazios/, "Escolha pelo menos um dia da semana."],
   [/vezes_invalidas/, "Escolha de 1 a 7 vezes por semana."],
+  [/comeca_em_invalida/, "A data de início não é válida. Escolha outra (ou deixe em branco)."],
   [/frequencia_invalida/, "Escolha a frequência do hábito."],
   [/so_o_dono_muda_tipo/, "Só quem criou o hábito pode mudar entre “Só meu” e “Nosso”."],
   [/so_o_dono_edita/, "Esse hábito é só do seu par: só ele(a) pode mudar."],
@@ -547,6 +548,7 @@ const ERROS = [
   [/sem_grupo/, "Entre num espaço antes de criar hábitos."],
   [/meta_total_invalida/, "Digite a meta total da caixinha."],
   [/meta_mensal_invalida/, "A meta mensal precisa ser maior que zero (ou deixe em branco)."],
+  [/marco_valor_ja_atingido/, "Vocês já chegaram a esse valor antes. Escolha outro valor para o marco."],
   [/marco_ja_atingido/, "A caixinha já passou desse valor. Escolha um valor maior que o que vocês têm hoje."],
   [/marco_acima_da_meta/, "O marco precisa ser no máximo a meta total. Para ir além, aumente a meta em “Editar meta”."],
   [/marcos_mensagem_check/, "Escreva a mensagem (até 2.000 letras)."],

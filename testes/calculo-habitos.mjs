@@ -77,5 +77,20 @@ ok("descrever horários (1, 2 e 3)", [
   c.descreverHorarios({ horarios: [] }), c.descreverHorarios({ horarios: ["09:00:00"] }),
   c.descreverHorarios({ horarios: ["20:00:00", "09:00:00"] }), c.descreverHorarios({ horarios: ["09:00", "14:00", "20:00"] }),
 ], ["", "09:00", "09:00 e 20:00", "09:00, 14:00 e 20:00"]);
+// ---- "Começa em" ----
+ok("inicioDoHabito: o que vier depois (entrada ou 'Começa em')", [
+  c.inicioDoHabito("2026-12-01", "2027-01-04"), c.inicioDoHabito("2026-12-10", "2026-12-01"), c.inicioDoHabito("2026-12-01", null),
+], ["2027-01-04", "2026-12-10", "2026-12-01"]);
+ok("diaEMes", c.diaEMes("2027-01-04"), "04/01");
+ok("textoComecaEm: só antes de começar", [
+  c.textoComecaEm({ inicio: "2027-01-04", hoje: "2026-12-22" }), c.textoComecaEm({ inicio: "2026-12-22", hoje: "2026-12-22" }),
+], ["começa em 04/01", ""]);
+const comecaDia20 = { dias_semana: [0, 1, 2, 3, 4, 5, 6], inicio: c.inicioDoHabito("2026-12-01", "2026-12-20") };
+const antesEDepois = new Set(["2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21"]);
+ok("sequência não conta os dias antes do 'Começa em'", c.sequencia(comecaDia20, antesEDepois, "2026-12-22"), 2);
+const r20 = c.resumoDoMes(comecaDia20, antesEDepois, "2026-12-01", "2026-12-22");
+ok("porcentagem também não (2 de 2 = 100%; os de antes viram extras)", [r20.feitos, r20.valiam, r20.porcentagem, r20.extras], [2, 2, 100, 2]);
+const semComeca = c.resumoDoMes({ frequencia: "semana", vezes_semana: 1, dias_semana: [], inicio: "2026-12-14" }, new Set(["2026-12-08"]), "2026-12-01", "2026-12-22");
+ok("semanal: a semana feita antes do início (07 a 13/12) não conta; a de 14/12 conta e faltou", [semComeca.feitos, semComeca.valiam], [0, 1]);
 console.log(f ? f + " FALHA(S)" : "Tudo certo.");
 process.exit(f ? 1 : 0);

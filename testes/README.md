@@ -45,11 +45,14 @@ Supabase. Testam RLS, permissões e funções como cada pessoa logada.
 | `banco-etapa4-2.mjs` | Entradas extras e até 5 horários por hábito: conversão do horário antigo, um lembrete por horário (que abre o hábito) e nenhum depois de marcar |
 | `banco-etapa5a.mjs` | Caixinha: criar e editar (com o histórico da meta mensal), depósitos, rendimentos e retiradas (cada um mexe só nos seus), e o lembrete do dia de guardar só sem depósito no mês |
 | `banco-etapa5b.mjs` | Marcos com mensagem secreta: a mensagem do parceiro fica escondida até o marco (nem select, filtro ou "returning" leem a coluna), o movimento que chega ao valor marca o marco e avisa os dois, e a retirada depois não desfaz |
+| `banco-marcos-juntos.mjs` | Marcos com o mesmo valor: atingidos juntos, um aviso por pessoa (falando das duas mensagens) e nenhum marco novo num valor que já foi atingido |
+| `banco-comeca-em.mjs` | "Começa em" no hábito: salvar (data inválida, app antigo sem o campo, cada um muda só a própria), sem lembrete antes da data e o aviso do hábito "Nosso" sem "é a sua vez" |
 | `banco-permissoes.mjs` | Cada gravação do app com o SQL que o PostgREST gera (upsert, insert, update, delete) |
 
-`banco-etapa3.mjs`, `banco-etapa4-2.mjs`, `banco-etapa5a.mjs`, `banco-etapa5b.mjs` e `banco-permissoes.mjs` carregam
-as migrações da pasta (`banco-etapa4-2.mjs` roda a da 4.2 por último, depois de
-criar dados no formato antigo) (os outros têm a lista fixa da própria etapa). A base comum dos testes
+`banco-etapa3.mjs`, `banco-etapa4-2.mjs`, `banco-etapa5a.mjs`, `banco-etapa5b.mjs`, `banco-marcos-juntos.mjs`,
+`banco-comeca-em.mjs` e `banco-permissoes.mjs` carregam as migrações da pasta
+(`banco-etapa4-2.mjs` para antes da 4.2, cria dados no formato antigo e depois
+roda a 4.2 e as seguintes) (os outros têm a lista fixa da própria etapa). A base comum dos testes
 novos está em `_banco.mjs`. Para ver o erro que uma migração corrige, rode
 `banco-permissoes.mjs` pulando essa migração:
 
@@ -87,7 +90,8 @@ Abrem o app no Chrome sem janela, num celular simulado, com o Supabase falso
 | `navegador-etapa4.mjs` | "Posso gastar", "+ Gasto", plano e gastos fixos (relógio fixo em 20/12/2026) |
 | `navegador-etapa3.mjs` | "Dar um incentivo", aviso ao marcar hábito "Nosso", "Salvar e anotar outro", lembretes nos Ajustes e "Dia de guardar" (relógio fixo em 22/12/2026) |
 | `navegador-etapa5a.mjs` | Caixinha: "Juntos guardamos", "Ver detalhes", "Este mês" e "Sugerir divisão", histórico, Guardar, Retirar, Atualizar saldo, editar metas, criar a caixinha e o aviso no Meu plano (relógio fixo em 10/02/2027) |
-| `navegador-etapa5b.mjs` | Jornada da meta, marcos (criar, editar, apagar, ler), comemoração do marco atingido, fase que continua atingida depois de uma retirada, apagar o próprio marco atingido, confirmação de valor acima do dobro da meta mensal e o resumo da caixinha na tela Hoje (relógio fixo em 10/02/2027) |
+| `navegador-etapa5b.mjs` | Jornada da meta, marcos (criar, editar, apagar, ler), comemoração do marco atingido, fase que continua atingida depois de uma retirada, apagar o próprio marco atingido, marcos do mesmo valor numa fase só, a barra de navegação por cima do casal, confirmação de valor acima do dobro da meta mensal e o resumo da caixinha na tela Hoje (relógio fixo em 10/02/2027) |
+| `navegador-comeca-em.mjs` | "Começa em" no hábito: "Começa em DD/MM" na tela Hoje (sem marcar), na lista e no detalhe, dias antes do início fora da porcentagem e da sequência, e o campo no formulário (relógio fixo em 22/12/2026) |
 | `navegador-etapa4-2.mjs` | "+ Entrada" e a lista verde, vários horários no formulário e "Marcar como feito hoje" no detalhe do hábito (relógio fixo em 22/12/2026) |
 
 Usam a porta 8899; não rode dois ao mesmo tempo.

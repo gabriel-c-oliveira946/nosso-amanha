@@ -6,11 +6,13 @@
 // atingido_em e nunca apaga).
 // A mensagem do parceiro só chega aqui depois do marco atingido: quem esconde
 // é o banco (função ver_marcos), não esta tela.
+// Marcos com o mesmo valor (um de cada pessoa) são uma fase só, com as duas
+// mensagens, que abrem juntas.
 import { salvarMarco, apagarMarco } from "../supabase.js";
 import { formatarReais, formatarNumero, lerReais, reais, centavos } from "../dinheiro-calculo.js";
 import {
   LARGURA, ALTURA, CAMINHO_SVG, pontoNaJornada, escalaDaJornada, fracaoDe, fracoesDosMarcos,
-  proximoMarco, marcosNovos, reaisCurto,
+  marcosNovos, reaisCurto, agruparFases, proximaFase,
 } from "../jornada-calculo.js";
 import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
 import { nomeDe } from "./habitos-comum.js";
@@ -36,14 +38,29 @@ function marcarVistos(eu, ids) {
 
 /** Texto curto do próximo passo (Hoje e topo da jornada). HTML. */
 export function textoProximoMarco(ctx, { marcos, total, meta }) {
-  const prox = proximoMarco(marcos);
-  if (prox) {
-    const doPar = prox.escrito_por !== ctx.usuario.id;
-    return `${doPar ? "🔒 " : ""}Próximo marco: <b>${formatarReais(prox.valor)}</b> · faltam ${formatarReais(Math.max(0, prox.valor - total))}` +
-      (doPar ? `<br><span class="suave">${escapar(nomeDe(ctx, prox.escrito_por))} deixou uma mensagem secreta lá</span>` : "");
+  const fase = proximaFase(marcos);
+  if (fase) {
+    const doPar = fase.marcos.find((m) => m.escrito_por !== ctx.usuario.id);
+    return `${doPar ? "🔒 " : ""}Próximo marco: <b>${formatarReais(fase.valor)}</b> · faltam ${formatarReais(Math.max(0, fase.valor - total))}` +
+      (doPar ? `<br><span class="suave">${escapar(nomeDe(ctx, doPar.escrito_por))} deixou uma mensagem secreta lá</span>` : "");
   }
   if (total >= meta) return "Vocês chegaram na meta! 🎉";
   return `Faltam <b>${formatarReais(meta - total)}</b> para a meta.`;
+}
+
+/** Mensagens do par primeiro, depois as minhas. */
+const naOrdem = (ctx, lista) => [
+  ...lista.filter((m) => m.escrito_por !== ctx.usuario.id),
+  ...lista.filter((m) => m.escrito_por === ctx.usuario.id),
+];
+
+/** "de Ana", "sua", "de Ana e sua": de quem são as mensagens da fase. */
+function deQuem(ctx, fase) {
+  const eu = ctx.usuario.id;
+  const outros = [...new Set(fase.marcos.filter((m) => m.escrito_por !== eu).map((m) => escapar(nomeDe(ctx, m.escrito_por))))];
+  const minha = fase.marcos.some((m) => m.escrito_por === eu);
+  if (!outros.length) return "sua";
+  return `de ${outros.join(" e ")}${minha ? " e sua" : ""}`;
 }
 
 // ---- O desenho ----
@@ -52,19 +69,18 @@ export function textoProximoMarco(ctx, { marcos, total, meta }) {
 export function blocoJornada(ctx, { caixinha, marcos, total }) {
   const meta = centavos(caixinha.meta_total);
   const escala = escalaDaJornada(meta, marcos);
-  const fracoes = fracoesDosMarcos(marcos.map((m) => m.valor), escala);
-  const eu = ctx.usuario.id;
-  const fases = marcos.map((m, i) => {
-    const atingida = !!m.atingido_em;
-    const de = m.escrito_por === eu ? "sua" : `de ${escapar(nomeDe(ctx, m.escrito_por))}`;
-    const rotulo = atingida
-      ? `Marco de ${formatarReais(m.valor)}, atingido. Ler a mensagem ${de}`
-      : `Marco de ${formatarReais(m.valor)}, ainda não atingido. Mensagem ${de}`;
+  const grupos = agruparFases(marcos);
+  const fracoes = fracoesDosMarcos(grupos.map((f) => f.valor), escala);
+  const fases = grupos.map((f, i) => {
+    const varias = f.marcos.length > 1;
+    const rotulo = f.atingida
+      ? `Marco de ${formatarReais(f.valor)}, atingido. Ler ${varias ? "as mensagens" : "a mensagem"} ${deQuem(ctx, f)}`
+      : `Marco de ${formatarReais(f.valor)}, ainda não atingido. ${varias ? "Mensagens" : "Mensagem"} ${deQuem(ctx, f)}`;
     return `
-      <button type="button" class="fase ${atingida ? "atingida" : "proxima"}" data-marco="${m.id}"
+      <button type="button" class="fase ${f.atingida ? "atingida" : "proxima"}${varias ? " dupla" : ""}" data-fase="${f.valor}"${varias ? ` data-quantas="${f.marcos.length}"` : ""}
               style="${posicao(pontoNaJornada(fracoes[i]))}" aria-label="${rotulo}">
-        <span class="fase-icone" aria-hidden="true">${atingida ? "💌" : "🔒"}</span>
-        <span class="fase-valor" aria-hidden="true">${reaisCurto(m.valor)}</span>
+        <span class="fase-icone" aria-hidden="true">${f.atingida ? "💌" : "🔒"}</span>
+        <span class="fase-valor" aria-hidden="true">${reaisCurto(f.valor)}</span>
       </button>`;
   }).join("");
   const agora = fracaoDe(total, escala);
@@ -111,12 +127,13 @@ export function blocoJornada(ctx, { caixinha, marcos, total }) {
 export function ligarJornada(cartao, ctx, { caixinha, marcos, total, aoMudar }) {
   const $ = (id) => cartao.querySelector("#" + id);
   const meta = centavos(caixinha.meta_total);
+  const grupos = agruparFases(marcos);
   animarJornada(cartao, caixinha.id, fracaoDe(total, escalaDaJornada(meta, marcos)));
 
   const abrirForm = (marco = null) => {
     $("fase-aberta").innerHTML = "";
     mostrarFormMarco($("form-marco-caixa"), ctx, {
-      caixinha, marco, total, meta,
+      caixinha, marco, marcos, total, meta,
       aoSalvar: aoMudar,
       aoCancelar: () => { $("form-marco-caixa").innerHTML = botaoCriar; ligarCriar(); },
     });
@@ -126,70 +143,80 @@ export function ligarJornada(cartao, ctx, { caixinha, marcos, total, aoMudar }) 
   ligarCriar();
 
   cartao.querySelector(".mapa").addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-marco]");
+    const b = ev.target.closest("[data-fase]");
     if (!b) return;
-    const m = marcos.find((x) => x.id === b.dataset.marco);
-    for (const f of cartao.querySelectorAll(".fase[data-marco]")) f.classList.toggle("aberta", f === b);
-    $("fase-aberta").innerHTML = detalheDaFase(ctx, m, total);
-    $("editar-marco")?.addEventListener("click", () => abrirForm(m));
-    $("apagar-marco")?.addEventListener("click", () => {
-      const pergunta = m.atingido_em
-        ? `Apagar o marco de ${formatarReais(m.valor)}? A sua mensagem some para ${nomeDoPar(ctx)} também.`
-        : `Apagar o marco de ${formatarReais(m.valor)} e a sua mensagem?`;
-      if (!confirm(pergunta)) return;
-      comBotaoOcupado($("apagar-marco"), "Apagando…", async () => {
-        try {
-          await apagarMarco(m.id);
-          aviso("Marco apagado");
-          aoMudar();
-        } catch (e) {
-          mensagem($("msg-fase"), e.message, "erro");
-        }
-      });
+    const fase = grupos.find((f) => String(f.valor) === b.dataset.fase);
+    for (const f of cartao.querySelectorAll(".fase[data-fase]")) f.classList.toggle("aberta", f === b);
+    $("fase-aberta").innerHTML = detalheDaFase(ctx, fase, total);
+  });
+
+  // Editar e apagar: botões de cada mensagem minha na fase aberta.
+  $("fase-aberta").addEventListener("click", (ev) => {
+    const editar = ev.target.closest("[data-editar]");
+    if (editar) return abrirForm(marcos.find((m) => m.id === editar.dataset.editar));
+    const apagar = ev.target.closest("[data-apagar]");
+    if (!apagar) return;
+    const m = marcos.find((x) => x.id === apagar.dataset.apagar);
+    const pergunta = m.atingido_em
+      ? `Apagar o marco de ${formatarReais(m.valor)}? A sua mensagem some para ${nomeDoPar(ctx)} também.`
+      : `Apagar o marco de ${formatarReais(m.valor)} e a sua mensagem?`;
+    if (!confirm(pergunta)) return;
+    comBotaoOcupado(apagar, "Apagando…", async () => {
+      try {
+        await apagarMarco(m.id);
+        aviso("Marco apagado");
+        aoMudar();
+      } catch (e) {
+        mensagem($("msg-fase"), e.message, "erro");
+      }
     });
   });
 }
 
-function detalheDaFase(ctx, m, total) {
+/** O que aparece ao tocar numa fase: as mensagens (ou o cadeado) e, nas minhas, Editar e Apagar. */
+function detalheDaFase(ctx, fase, total) {
   const eu = ctx.usuario.id;
-  const meu = m.escrito_por === eu;
-  const autor = escapar(nomeDe(ctx, m.escrito_por));
-  if (m.atingido_em) {
+  const valor = formatarReais(fase.valor);
+  const doPar = fase.marcos.filter((m) => m.escrito_por !== eu);
+  const meus = fase.marcos.filter((m) => m.escrito_por === eu);
+  const botoes = (m) => `
+    ${m.atingido_em ? "" : `<div class="linha-botoes">
+      <button type="button" class="botao secundario editar-marco" data-editar="${m.id}">Editar</button>
+    </div>`}
+    <button type="button" class="link-botao apagar apagar-marco" data-apagar="${m.id}">Apagar ${meus.length > 1 ? "esta mensagem" : "marco"}</button>`;
+  const rodape = meus.length ? `<p class="msg" id="msg-fase" role="status"></p>` : "";
+
+  if (fase.atingida) {
+    const quando = fase.marcos.find((m) => m.atingido_em).atingido_em;
     return `
       <div class="fase-detalhe atingida">
-        <p class="fase-titulo">💌 ${formatarReais(m.valor)} <span class="suave">· atingido em ${dataNoFuso(m.atingido_em, ctx.perfil.fuso_horario)}</span></p>
-        <p class="suave">${meu ? `Sua mensagem para ${nomeDoPar(ctx)}:` : `Mensagem de ${autor}:`}</p>
-        <blockquote class="mensagem-secreta revelar">${escapar(m.mensagem ?? "")}</blockquote>
-        ${meu ? `
-          <button type="button" class="link-botao apagar" id="apagar-marco">Apagar marco</button>
-          <p class="msg" id="msg-fase" role="status"></p>` : ""}
+        <p class="fase-titulo">💌 ${valor} <span class="suave">· atingido em ${dataNoFuso(quando, ctx.perfil.fuso_horario)}</span></p>
+        ${naOrdem(ctx, fase.marcos).map((m) => `
+          <p class="suave">${m.escrito_por === eu ? `Sua mensagem para ${nomeDoPar(ctx)}:` : `Mensagem de ${escapar(nomeDe(ctx, m.escrito_por))}:`}</p>
+          <blockquote class="mensagem-secreta revelar">${escapar(m.mensagem ?? "")}</blockquote>
+          ${m.escrito_por === eu ? botoes(m) : ""}`).join("")}
+        ${rodape}
       </div>`;
   }
-  const falta = formatarReais(Math.max(0, m.valor - total));
-  if (!meu) {
-    return `
-      <div class="fase-detalhe">
-        <p class="fase-titulo">🔒 ${formatarReais(m.valor)}</p>
-        <p>${autor} deixou uma mensagem secreta aqui. Ela abre quando a caixinha chegar a ${formatarReais(m.valor)} (faltam ${falta}).</p>
-      </div>`;
-  }
+
+  const falta = formatarReais(Math.max(0, fase.valor - total));
+  const autores = [...new Set(doPar.map((m) => escapar(nomeDe(ctx, m.escrito_por))))].join(" e ");
   return `
     <div class="fase-detalhe">
-      <p class="fase-titulo">🔒 ${formatarReais(m.valor)} <span class="suave">· faltam ${falta}</span></p>
-      <p class="suave">Sua mensagem para ${nomeDoPar(ctx)}:</p>
-      <blockquote class="mensagem-secreta">${escapar(m.mensagem ?? "")}</blockquote>
-      <p class="suave dica">${nomeDoPar(ctx)} vê que existe um marco aqui, mas só lê a mensagem quando vocês chegarem.</p>
-      <div class="linha-botoes">
-        <button type="button" class="botao secundario" id="editar-marco">Editar</button>
-      </div>
-      <button type="button" class="link-botao apagar" id="apagar-marco">Apagar marco</button>
-      <p class="msg" id="msg-fase" role="status"></p>
+      <p class="fase-titulo">🔒 ${valor}${doPar.length ? "" : ` <span class="suave">· faltam ${falta}</span>`}</p>
+      ${doPar.length ? `<p>${autores} deixou uma mensagem secreta aqui. Ela abre quando a caixinha chegar a ${valor}${meus.length ? ", junto com a sua" : ""} (faltam ${falta}).</p>` : ""}
+      ${meus.map((m) => `
+        <p class="suave">Sua mensagem para ${nomeDoPar(ctx)}:</p>
+        <blockquote class="mensagem-secreta">${escapar(m.mensagem ?? "")}</blockquote>
+        ${botoes(m)}`).join("")}
+      ${meus.length && !doPar.length ? `<p class="suave dica">${nomeDoPar(ctx)} vê que existe um marco aqui, mas só lê a mensagem quando vocês chegarem.</p>` : ""}
+      ${rodape}
     </div>`;
 }
 
 // ---- Criar ou editar um marco ----
 
-function mostrarFormMarco(caixa, ctx, { caixinha, marco, total, meta, aoSalvar, aoCancelar }) {
+function mostrarFormMarco(caixa, ctx, { caixinha, marco, marcos, total, meta, aoSalvar, aoCancelar }) {
   const par = nomeDoPar(ctx);
   caixa.innerHTML = `
     <form class="form-marco" id="form-marco" novalidate>
@@ -223,6 +250,11 @@ function mostrarFormMarco(caixa, ctx, { caixinha, marco, total, meta, aoSalvar, 
     if (!valor) return mensagem(msg, "Digite o valor do marco (ex.: 15.000,00).", "erro");
     if (valor <= total) return mensagem(msg, `A caixinha já tem ${formatarReais(total)}. Escolha um valor maior.`, "erro");
     if (valor > meta) return mensagem(msg, `O marco precisa ser no máximo a meta total (${formatarReais(meta)}).`, "erro");
+    // As mensagens de uma fase abrem juntas: um valor que já foi atingido
+    // (antes de uma retirada) não pode ganhar mensagem nova trancada.
+    if (marcos.some((m) => m.valor === valor && m.atingido_em && m.id !== marco?.id)) {
+      return mensagem(msg, `Vocês já chegaram a ${formatarReais(valor)} antes. Escolha outro valor para o marco.`, "erro");
+    }
     if (!texto) return mensagem(msg, "Escreva a mensagem secreta.", "erro");
     comBotaoOcupado($("marco-salvar"), "Salvando…", async () => {
       try {
@@ -283,13 +315,14 @@ export function comemorarMarcosNovos(ctx, marcos) {
   dialogo.className = "dialogo dialogo-marco";
   dialogo.innerHTML = `
     <div class="festa" aria-hidden="true"><span>🎉</span><span>💛</span><span>✨</span><span>💛</span><span>🎉</span></div>
-    ${novos.map((m) => `
+    ${agruparFases(novos).map((f) => `
       <section class="marco-novo">
-        <h2>Vocês chegaram a ${formatarReais(m.valor)}! 🎉</h2>
-        ${m.escrito_por === eu
-          ? `<p>Sua mensagem secreta para ${nomeDoPar(ctx)} foi liberada 💌</p>`
-          : `<p>${escapar(nomeDe(ctx, m.escrito_por))} deixou uma mensagem para você 💌</p>`}
-        <blockquote class="mensagem-secreta revelar">${escapar(m.mensagem ?? "")}</blockquote>
+        <h2>Vocês chegaram a ${formatarReais(f.valor)}! 🎉</h2>
+        ${naOrdem(ctx, f.marcos).map((m) => `
+          ${m.escrito_por === eu
+            ? `<p>Sua mensagem secreta para ${nomeDoPar(ctx)} foi liberada 💌</p>`
+            : `<p>${escapar(nomeDe(ctx, m.escrito_por))} deixou uma mensagem para você 💌</p>`}
+          <blockquote class="mensagem-secreta revelar">${escapar(m.mensagem ?? "")}</blockquote>`).join("")}
       </section>`).join("")}
     <button type="button" class="botao" id="fechar-marco">Que lindo 💛</button>`;
   document.body.append(dialogo);

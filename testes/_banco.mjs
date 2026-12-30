@@ -11,8 +11,12 @@ export const G = "00000000-0000-0000-0000-00000000000a"; // Gabriel
 export const A = "00000000-0000-0000-0000-00000000000b"; // Ana
 export const C = "00000000-0000-0000-0000-00000000000c"; // Carla, de outro grupo
 
-/** Cria o banco e roda as migrações da pasta, em ordem (menos as de `pular`). */
-export async function criarBanco({ pasta = PASTA_MIGRACOES, pular = [] } = {}) {
+/**
+ * Cria o banco e roda as migrações da pasta, em ordem (menos as de `pular`).
+ * antesDe: para só antes dessa migração (o teste roda ela e as seguintes
+ * depois, com rodarMigracoes), para conferir a conversão de dados antigos.
+ */
+export async function criarBanco({ pasta = PASTA_MIGRACOES, pular = [], antesDe = null } = {}) {
   const db = new PGlite();
   await db.exec(`
     create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -31,9 +35,16 @@ export async function criarBanco({ pasta = PASTA_MIGRACOES, pular = [] } = {}) {
       ('${A}', 'ana@x', '{"nome":"Ana"}'),
       ('${C}', 'carla@x', '{"nome":"Carla"}');
   `);
-  const migracoes = readdirSync(pasta).filter((f) => f.endsWith(".sql") && !pular.includes(f)).sort();
+  const migracoes = readdirSync(pasta).filter((f) => f.endsWith(".sql") && !pular.includes(f) && (!antesDe || f < antesDe)).sort();
   for (const f of migracoes) await db.exec(readFileSync(`${pasta}/${f}`, "utf8"));
   return { db, migracoes };
+}
+
+/** Roda as migrações a partir de `desde` (inclusive), em ordem. */
+export async function rodarMigracoes(db, desde, pasta = PASTA_MIGRACOES) {
+  const migracoes = readdirSync(pasta).filter((f) => f.endsWith(".sql") && f >= desde).sort();
+  for (const f of migracoes) await db.exec(readFileSync(`${pasta}/${f}`, "utf8"));
+  return migracoes;
 }
 
 /**

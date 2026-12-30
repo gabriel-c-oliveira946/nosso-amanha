@@ -11,7 +11,7 @@ import { carregarHabito, carregarRegistros, definirHabitoAtivo } from "../supaba
 import {
   somarDias, primeiroDoMes, ultimoDoMes, somarMeses, diaDaSemana, vale,
   sequencia, resumoDoMes, podeMarcar, descreverFrequencia, descreverHorarios,
-  ehSemanal, segundaDaSemana, situacaoDaSemana, ehDiaExtra,
+  ehSemanal, segundaDaSemana, situacaoDaSemana, ehDiaExtra, diaEMes,
 } from "../habitos-calculo.js";
 import { escapar, comBotaoOcupado, aviso } from "../util.js";
 import {
@@ -39,7 +39,8 @@ export async function mostrar(raiz, ctx, habitoId) {
     }
     habito = prepararHabito(bruto, ctx);
     const hojeMaisCedo = habito.participantes.map((p) => p.hoje).sort()[0];
-    const inicioMaisCedo = habito.participantes.map((p) => p.inicio).sort()[0];
+    // Desde a entrada no hábito (não do "Começa em"), para o histórico aparecer.
+    const inicioMaisCedo = habito.participantes.map((p) => p.entrada).sort()[0];
     const limite = somarDias(hojeMaisCedo, -DIAS_DE_HISTORICO);
     const [registros, jaIncentivados] = await Promise.all([
       carregarRegistros([habito.id], inicioMaisCedo > limite ? inicioMaisCedo : limite),
@@ -56,7 +57,7 @@ export async function mostrar(raiz, ctx, habitoId) {
   // Mês mostrado: começa no atual (pelo meu fuso, ou do primeiro participante).
   const referencia = (habito.meu ?? habito.participantes[0]).hoje;
   const mesAtual = primeiroDoMes(referencia);
-  const primeiroMes = primeiroDoMes(habito.participantes.map((p) => p.inicio).sort()[0]);
+  const primeiroMes = primeiroDoMes(habito.participantes.map((p) => p.entrada).sort()[0]);
   let mes = mesAtual;
 
   // Hábito do par (dele ou "Nosso") ainda por fazer hoje: incentivo no topo.
@@ -149,6 +150,7 @@ export async function mostrar(raiz, ctx, habitoId) {
         <h2>${escapar(p.nome)}</h2>
         ${p.detalhe ? `<p>${escapar(p.detalhe)}</p>` : ""}
         <p class="suave">${escapar(agenda)}</p>
+        ${p.inicio > p.hoje ? `<p class="comeca-em">📅 Começa em ${diaEMes(p.inicio)}. Até lá, não manda lembrete e não conta na porcentagem nem na sequência.</p>` : ""}
         ${semanal ? `<p class="semana-atual${semanaAtual.batida ? " ok" : ""}">Esta semana: ${semanaAtual.batida
           ? `meta feita ✓${semanaAtual.extras ? ` (+${semanaAtual.extras} extra${semanaAtual.extras > 1 ? "s" : ""})` : ""}`
           : `${semanaAtual.feitas} de ${semanaAtual.meta}`}</p>` : ""}

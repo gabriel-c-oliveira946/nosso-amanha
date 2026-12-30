@@ -1,11 +1,11 @@
 // Etapa 4.2: entradas extras do mês e até 5 horários de lembrete por hábito.
 // Começa com o banco como estava na Etapa 3 (com um hábito de horário único),
-// roda a migração 4.2 e confere a conversão, as regras e os lembretes.
-import { readFileSync } from "node:fs";
-import { criarBanco, papeis, placar, erro, PASTA_MIGRACOES, G, A, C } from "./_banco.mjs";
+// roda a migração 4.2 (e as seguintes) e confere a conversão, as regras e os
+// lembretes.
+import { criarBanco, rodarMigracoes, papeis, placar, erro, G, A, C } from "./_banco.mjs";
 
 const MIGRACAO = "20261225000000_etapa4_2_entradas_horarios.sql";
-const { db } = await criarBanco({ pular: [MIGRACAO] });
+const { db } = await criarBanco({ antesDe: MIGRACAO });
 const como = papeis(db);
 const { confere, fim } = placar();
 const sql = async (q, p) => (await db.query(q, p)).rows;
@@ -26,7 +26,7 @@ const config = (habito, usuario) => sql("select horario::text, horarios::text[],
 // ---- Antes da migração: hábito da Etapa 3, com um horário só ----
 const academia = await salvar(G, null, "Academia", "individual", [part(G, { horario: "07:00", lembrete: true })]);
 const semHorario = await salvar(G, null, "Ler", "individual", [part(G)]);
-await db.exec(readFileSync(`${PASTA_MIGRACOES}/${MIGRACAO}`, "utf8"));
+await rodarMigracoes(db, MIGRACAO);
 let r = await config(academia, G);
 confere("migração: o horário que existia vira a lista ['07:00']", JSON.stringify(r?.horarios) === '["07:00:00"]' && r.horario === "07:00:00" && r.lembrete, r);
 r = await config(semHorario, G);

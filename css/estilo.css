@@ -192,6 +192,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--c
 .navegacao {
   position: fixed;
   left: 0; right: 0; bottom: 0;
+  /* Sempre por cima do conteúdo que rola (ex.: o casal da jornada). Abaixo
+     do aviso (10) e dos diálogos (camada de cima do navegador). */
+  z-index: 5;
   display: flex;
   justify-content: space-around;
   height: calc(var(--altura-nav) + env(safe-area-inset-bottom));
@@ -274,6 +277,15 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--c
 .marcar:active { transform: scale(.92); }
 .habito-hoje.feito .marcar { background: var(--ok); border-color: var(--ok); color: #fff; }
 .habito-hoje.feito .habito-nome { color: var(--ok); }
+/* Hábito que ainda não começou ("Começa em"): aparece, mas não marca. */
+.marcar-vazio {
+  flex: none; width: 2.9rem; height: 2.9rem; border-radius: 50%;
+  display: grid; place-items: center; font-size: 1.2rem;
+  border: 2px dashed var(--borda); background: #fff;
+}
+.lista-hoje.em-breve { margin-top: .6rem; border-top: 1px solid var(--borda); }
+.habito-hoje.em-breve .habito-nome { color: var(--suave); }
+.comeca-em { background: #fff6e9; border-radius: .7rem; padding: .55rem .75rem; font-size: .95rem; }
 
 .lista-par .estado {
   flex: none;
@@ -312,7 +324,7 @@ legend { font-size: .92rem; font-weight: 500; padding: 0; margin-bottom: .4rem; 
   color: var(--suave);
   cursor: pointer;
 }
-.opcao-tipo input { position: absolute; opacity: 0; pointer-events: none; }
+.opcao-tipo input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; } /* escondido, sem empurrar a largura da tela */
 .opcao-tipo:has(input:checked) { background: #fff; color: var(--texto); box-shadow: 0 1px 3px rgba(58,42,37,.1); }
 .opcao-tipo:has(input:disabled) { opacity: .45; cursor: default; }
 .opcao-tipo:has(input:focus-visible) { outline: 2px solid var(--cor); }
@@ -629,7 +641,7 @@ button.coracao:hover, button.coracao:focus-visible { background: var(--cor-clara
 /* ---- Jornada da meta e marcos (Etapa 5b) ---- */
 textarea { resize: vertical; min-height: 6rem; line-height: 1.4; }
 .proximo-marco { margin: 0 0 .6rem; }
-.mapa { position: relative; width: 100%; margin: .2rem 0 .4rem; }
+.mapa { position: relative; width: 100%; margin: .2rem 0 .4rem; isolation: isolate; } /* camadas do mapa ficam dentro dele */
 .mapa svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .trilha-fundo, .trilha-feita { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .trilha-fundo { stroke: #eee4dd; stroke-width: 14; }
@@ -656,6 +668,13 @@ textarea { resize: vertical; min-height: 6rem; line-height: 1.4; }
 .fase.atingida .fase-icone { filter: none; opacity: 1; }
 .fase.atingida .fase-valor { color: var(--cor-escura); }
 .fase.aberta { outline: 3px solid var(--cor-escura); outline-offset: 2px; }
+/* Fase com mais de uma mensagem (um marco de cada pessoa no mesmo valor). */
+.fase.dupla::after {
+  content: attr(data-quantas); position: absolute; top: -.45rem; right: -.45rem;
+  min-width: 1.05rem; height: 1.05rem; border-radius: .6rem; padding: 0 .2rem;
+  background: var(--cor-escura); color: #fff; font-size: .68rem; font-weight: 800;
+  display: grid; place-items: center; border: 2px solid #fff;
+}
 .fase.meta { cursor: default; width: 2.7rem; height: 2.7rem; background: #fff; border-color: var(--borda); }
 .fase.meta .fase-icone { filter: none; opacity: 1; font-size: 1.25rem; }
 .fase.meta.atingida { background: #e3f1e8; border-color: var(--ok); }

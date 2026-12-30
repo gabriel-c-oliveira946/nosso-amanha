@@ -226,7 +226,12 @@ const pontoEsperado = (fracao) => pagina.evaluate(async (f) => {
   return { left: (100 * p.x) / j.LARGURA, top: (100 * p.y) / j.ALTURA };
 }, fracao);
 const perto = (a, b) => Math.abs(a.left - b.left) < 0.1 && Math.abs(a.top - b.top) < 0.1;
-const fase = (id) => pagina.$eval(`.fase[data-marco="${id}"]`, (e) => e.className).catch(() => "");
+// Cada fase do caminho é um valor (marcos do mesmo valor ficam juntos): data-fase em centavos.
+const sel = (id) => {
+  const m = estado.marcos.find((x) => x.id === id);
+  return m ? `.fase[data-fase="${Math.round(m.valor * 100)}"]` : ".fase[data-fase='nenhuma']";
+};
+const fase = (id) => pagina.$eval(sel(id), (e) => e.className).catch(() => "");
 const dialogoMarco = () => pagina.$eval("#dialogo-marco", (e) => (e.open ? e.innerText : "")).catch(() => "");
 const fecharDialogoMarco = async () => { await clicar("#fechar-marco"); await espera(200); };
 // Foto só do cartão (a barra de navegação fixa cobre o meio na foto da página inteira).
@@ -267,23 +272,23 @@ confere("o casal fica no valor atual (11.770 de 30.000 no caminho)", perto(await
 confere("a parte feita da trilha vai até o valor atual", (await pagina.$eval(".trilha-feita", (e) => e.getAttribute("stroke-dasharray"))) === `${(11770 / 30000 * 1000).toFixed(1)} 1000`);
 await fotoDe("#jornada", "jornada");
 
-await clicar('.fase[data-marco="mk1"]');
+await clicar(sel("mk1"));
 bloco = await doBloco("fase-aberta");
 confere("tocar na fase atingida: a mensagem da Ana, com a data", bloco.includes("R$ 10.000,00") && bloco.includes("atingido em 05/01/2027") &&
   bloco.includes("Mensagem de Ana:") && bloco.includes("Lembra da planilha? Chegamos nos 10 mil! 💛"), bloco);
-await clicar('.fase[data-marco="mk2"]');
+await clicar(sel("mk2"));
 bloco = await doBloco("fase-aberta");
 confere("tocar na fase da Ana ainda não atingida: só o cadeado e quanto falta, sem a mensagem e sem editar",
   bloco.includes("Ana deixou uma mensagem secreta aqui. Ela abre quando a caixinha chegar a R$ 15.000,00 (faltam R$ 3.230,00).") &&
-  !(await pagina.$("#editar-marco")) && !(await pagina.$("#apagar-marco")), bloco);
+  !(await pagina.$(".editar-marco")) && !(await pagina.$(".apagar-marco")), bloco);
 await fotoDe("#jornada", "fase-secreta");
-await clicar('.fase[data-marco="mk3"]');
+await clicar(sel("mk3"));
 bloco = await doBloco("fase-aberta");
 confere("tocar no meu marco: vejo a minha mensagem, com Editar e Apagar", bloco.includes("Sua mensagem para Ana:") && bloco.includes("Metade do caminho!") &&
-  !!(await pagina.$("#editar-marco")) && !!(await pagina.$("#apagar-marco")), bloco);
+  !!(await pagina.$(".editar-marco")) && !!(await pagina.$(".apagar-marco")), bloco);
 
 // ======== Editar o meu marco ========
-await clicar("#editar-marco");
+await clicar(".editar-marco");
 await espera(200);
 confere("Editar abre o formulário com o valor e a mensagem", (await pagina.$eval("#marco-valor", (e) => e.value)) === "20.000,00" &&
   (await pagina.$eval("#marco-mensagem", (e) => e.value)) === "Metade do caminho!");
@@ -326,11 +331,12 @@ confere("aviso e a fase nova de R$ 25 mil no caminho", (await aviso()).includes(
 await fotoDe("#jornada", "marco-criado");
 
 // ======== Apagar o meu marco ========
-await clicar(`.fase[data-marco="${novo.id}"]`);
-await clicar("#apagar-marco");
+const selNovo = sel(novo.id);
+await clicar(selNovo);
+await clicar(".apagar-marco");
 await espera(900);
 confere("Apagar (com confirmação) manda o DELETE", estado.confirmacoes.at(-1) === "Apagar o marco de R$ 25.000,00 e a sua mensagem?" &&
-  ultimo("/rest/v1/marcos", "DELETE")?.busca.includes(`id=eq.${novo.id}`) && !(await pagina.$(`.fase[data-marco="${novo.id}"]`)));
+  ultimo("/rest/v1/marcos", "DELETE")?.busca.includes(`id=eq.${novo.id}`) && !(await pagina.$(selNovo)));
 
 // ======== Não mostra a comemoração de novo ========
 await recarregarCaixinha();
@@ -374,10 +380,10 @@ await espera(1600);
 confere("depois de retirar R$ 5.000, o total é R$ 10.000,00", (await total()) === "R$ 10.000,00", await total());
 confere("o casal volta para R$ 10.000", perto(await posicaoCasal(), await pontoEsperado(10000 / 30000)));
 confere("a fase de R$ 15 mil continua atingida (colorida)", (await fase("mk2")).includes("atingida"));
-await clicar('.fase[data-marco="mk2"]');
+await clicar(sel("mk2"));
 bloco = await doBloco("fase-aberta");
 confere("…e a mensagem liberada não some", bloco.includes("SEGREDO DA ANA: viagem para a praia!"), bloco);
-confere("marco atingido da Ana: sem Editar e sem Apagar para mim", !(await pagina.$("#editar-marco")) && !(await pagina.$("#apagar-marco")));
+confere("marco atingido da Ana: sem Editar e sem Apagar para mim", !(await pagina.$(".editar-marco")) && !(await pagina.$(".apagar-marco")));
 confere("sem comemoração repetida", !(await dialogoMarco()));
 confere("próximo marco agora é o meu de R$ 21.000 (o de 15 mil já foi)", (await doBloco("proximo-marco")).includes("Próximo marco: R$ 21.000,00 · faltam R$ 11.000,00"));
 await fotoDe("#jornada", "depois-da-retirada");
@@ -414,22 +420,98 @@ await recarregarCaixinha();
 d = await dialogoMarco();
 confere("meu marco atingido: comemoração 'Sua mensagem secreta para Ana foi liberada'", d.includes("Sua mensagem secreta para Ana foi liberada"), d);
 await fecharDialogoMarco();
-await clicar('.fase[data-marco="mk3"]');
+const selMk3 = sel("mk3");
+await clicar(selMk3);
 bloco = await doBloco("fase-aberta");
 confere("tocar no meu marco atingido: a mensagem, Apagar, mas sem Editar",
-  bloco.includes("Sua mensagem para Ana:") && !!(await pagina.$("#apagar-marco")) && !(await pagina.$("#editar-marco")), bloco);
-await clicar("#apagar-marco");
+  bloco.includes("Sua mensagem para Ana:") && !!(await pagina.$(".apagar-marco")) && !(await pagina.$(".editar-marco")), bloco);
+await clicar(".apagar-marco");
 await espera(900);
 confere("apagar o marco atingido avisa que a mensagem some para a Ana também e manda o DELETE",
   estado.confirmacoes.at(-1) === "Apagar o marco de R$ 21.000,00? A sua mensagem some para Ana também." &&
-  ultimo("/rest/v1/marcos", "DELETE")?.busca.includes("id=eq.mk3") && !(await pagina.$('.fase[data-marco="mk3"]')), estado.confirmacoes.at(-1));
+  ultimo("/rest/v1/marcos", "DELETE")?.busca.includes("id=eq.mk3") && !(await pagina.$(selMk3)), estado.confirmacoes.at(-1));
+
+// ======== Marcos do mesmo valor: uma fase só, com as duas mensagens ========
+estado.marcos = [
+  { id: "mj1", caixinha_id: "cx1", valor: 14000, escrito_por: ANA, atingido_em: null, mensagem: "DA ANA PARA OS 14", criado_em: "2027-02-01T12:00:00Z" },
+  { id: "mj2", caixinha_id: "cx1", valor: 14000, escrito_por: EU, atingido_em: null, mensagem: "Meu recado para os 14", criado_em: "2027-02-02T12:00:00Z" },
+];
+await recarregarCaixinha();
+confere("dois marcos de R$ 14.000 (um de cada): uma fase só no caminho, com o número 2",
+  (await pagina.$$eval(".fase[data-fase]", (l) => l.length)) === 1 && (await pagina.$eval('.fase[data-fase="1400000"]', (e) => e.dataset.quantas)) === "2");
+bloco = await doBloco("proximo-marco");
+confere("próximo marco: R$ 14.000, e a Ana deixou uma mensagem secreta lá",
+  bloco.includes("Próximo marco: R$ 14.000,00 · faltam R$ 1.500,00") && bloco.includes("Ana deixou uma mensagem secreta lá"), bloco);
+await clicar('.fase[data-fase="1400000"]');
+bloco = await doBloco("fase-aberta");
+confere("tocar na fase: o cadeado da Ana ('junto com a sua') e a minha mensagem, com Editar e Apagar só na minha",
+  bloco.includes("Ana deixou uma mensagem secreta aqui. Ela abre quando a caixinha chegar a R$ 14.000,00, junto com a sua (faltam R$ 1.500,00).") &&
+  bloco.includes("Meu recado para os 14") && !bloco.includes("DA ANA") &&
+  (await pagina.$$(".editar-marco")).length === 1 && (await pagina.$$(".apagar-marco")).length === 1, bloco);
+confere("o segredo da Ana não chega à página", !(await pagina.content()).includes("DA ANA PARA OS 14"));
+await fotoDe("#jornada", "fase-dupla");
+
+await clicar("#guardar");
+await espera(200);
+await teclar(["1", "5", "0", "0", "00"]);
+await salvarDialogo();
+await espera(400);
+d = await dialogoMarco();
+confere("guardar até os R$ 14.000: uma comemoração só, com as duas mensagens (a da Ana primeiro)",
+  d.split("Vocês chegaram a R$ 14.000,00!").length === 2 && d.includes("Ana deixou uma mensagem para você") && d.includes("DA ANA PARA OS 14") &&
+  d.includes("Sua mensagem secreta para Ana foi liberada") && d.includes("Meu recado para os 14") && d.indexOf("DA ANA") < d.indexOf("Meu recado"), d);
+await foto("comemoracao-dupla");
+await fecharDialogoMarco();
+await clicar('.fase[data-fase="1400000"]');
+bloco = await doBloco("fase-aberta");
+confere("fase atingida: as duas mensagens, Apagar só na minha e nenhum Editar",
+  bloco.includes("Mensagem de Ana:") && bloco.includes("DA ANA PARA OS 14") && bloco.includes("Sua mensagem para Ana:") && bloco.includes("Meu recado para os 14") &&
+  (await pagina.$$(".apagar-marco")).length === 1 && !(await pagina.$(".editar-marco")), bloco);
+
+// Depois de uma retirada, um marco novo nos R$ 14.000 ficaria trancado numa fase já aberta: não pode.
+await clicar("#retirar");
+await espera(200);
+await teclar(["1", "0", "0", "0", "00"]);
+await salvarDialogo();
+await clicar("#criar-marco");
+await espera(200);
+confere("depois da retirada, outro marco de R$ 14.000 é recusado com explicação",
+  (await tentar("14000", "de novo")) === "Vocês já chegaram a R$ 14.000,00 antes. Escolha outro valor para o marco.");
+await clicar("#marco-cancelar");
+
+// ======== A barra de navegação fica por cima do casal ao rolar ========
+const tela = pagina.viewport();
+await pagina.setViewport({ ...tela, height: 360 }); // tela baixa: o caminho fica abaixo da dobra
+await espera(300);
+const sobreposicao = await pagina.evaluate(async () => {
+  const casal = document.getElementById("casal");
+  const nav = document.querySelector(".navegacao");
+  window.scrollTo(0, 0);
+  const alvo = nav.getBoundingClientRect().top + 15; // o casal logo abaixo da borda de cima da barra
+  const r0 = casal.getBoundingClientRect();
+  window.scrollTo(0, r0.top + r0.height / 2 - alvo);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const r = casal.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const n = nav.getBoundingClientRect();
+  // O casal não recebe toques (pointer-events: none), e elementFromPoint pula
+  // esses elementos: liga só para medir quem está na frente.
+  casal.style.pointerEvents = "auto";
+  const naFrente = !!document.elementFromPoint(x, y)?.closest(".navegacao");
+  casal.style.pointerEvents = "";
+  return { sobBarra: y > n.top && y < n.bottom, naFrente, y, topoBarra: n.top };
+});
+confere("rolando a tela, o casal passa POR BAIXO da barra de navegação", sobreposicao.sobBarra && sobreposicao.naFrente, sobreposicao);
+await pagina.screenshot({ path: `${SAIDA}/${String(++n).padStart(2, "0")}-barra-por-cima.png` });
+await pagina.setViewport(tela);
+await pagina.evaluate(() => window.scrollTo(0, 0));
 
 // ======== Sem marcos ========
 estado.marcos = [];
 await recarregarCaixinha();
 bloco = await doBloco("jornada");
-confere("sem marcos: o caminho com a bandeira e o convite para criar o primeiro", bloco.includes("Criem marcos no caminho") && bloco.includes("Faltam R$ 17.500,00 para a meta.") &&
-  !(await pagina.$(".fase[data-marco]")), bloco);
+confere("sem marcos: o caminho com a bandeira e o convite para criar o primeiro", bloco.includes("Criem marcos no caminho") && bloco.includes("Faltam R$ 17.000,00 para a meta.") &&
+  !(await pagina.$(".fase[data-fase]")), bloco);
 
 confere("sem erros no console", erros.length === 0, erros);
 await navegador.close();

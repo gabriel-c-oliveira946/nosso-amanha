@@ -9,6 +9,7 @@
 import { carregarHabitos, carregarRegistros } from "../supabase.js";
 import {
   somarDias, vale, descreverHorarios, ehSemanal, situacaoDaSemana, ehDiaExtra, segundaDaSemana, diaDaSemana,
+  textoComecaEm,
 } from "../habitos-calculo.js";
 import { escapar, hojePorExtenso, saudacao } from "../util.js";
 import { carregarFinancas, cartaoPossoGastar, abrirDialogoGasto } from "./dinheiro-comum.js";
@@ -121,6 +122,8 @@ function estadoHoje(h, p, feitos) {
   return { feito, semanal: true, extra, ...semana };
 }
 
+const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
 const etiquetaExtra = (semanal) => `<span class="etiqueta extra">${semanal ? "extra" : "dia extra"}</span>`;
 
 function contadorDaSemana(e) {
@@ -139,6 +142,8 @@ function desenharMeus(caixa, ctx, habitos, feitos) {
   const naLista = [...meus.filter(valeHoje), ...meus.filter((h) => !valeHoje(h) && feitoHoje(h))];
   // Os outros podem ser feitos como dia extra.
   const foraDeHoje = meus.filter((h) => !valeHoje(h) && !feitoHoje(h) && h.meu.inicio <= h.meu.hoje);
+  // Ainda não começaram ("Começa em" no futuro): só aparecem, sem marcar.
+  const emBreve = meus.filter((h) => h.meu.inicio > h.meu.hoje && !feitoHoje(h));
 
   if (!meus.length) {
     caixa.innerHTML = `
@@ -153,14 +158,27 @@ function desenharMeus(caixa, ctx, habitos, feitos) {
     <h2>Meus hábitos de hoje</h2>
     ${naLista.length
       ? `<ul class="lista-hoje">${naLista.map((h) => linhaMinha(ctx, h, feitos)).join("")}</ul>`
-      : `<p class="suave">Hoje é dia de descanso dos seus hábitos. Aproveite! 😌</p>`}
+      : emBreve.length === meus.length
+        ? `<p class="suave">Seus hábitos ainda vão começar. Até lá, é só esperar o dia 📅</p>`
+        : `<p class="suave">Hoje é dia de descanso dos seus hábitos. Aproveite! 😌</p>`}
     ${foraDeHoje.length ? `
       <details class="extras" ${extrasAbertos ? "open" : ""}>
         <summary>Fez algo a mais hoje?</summary>
         <p class="suave dica">Hoje não é dia destes hábitos. Se fez mesmo assim, marque como dia extra:
         não entra na porcentagem nem na sequência.</p>
         <ul class="lista-hoje">${foraDeHoje.map((h) => linhaMinha(ctx, h, feitos)).join("")}</ul>
-      </details>` : ""}`;
+      </details>` : ""}
+    ${emBreve.length ? `
+      <ul class="lista-hoje em-breve" aria-label="Hábitos que ainda vão começar">
+        ${emBreve.map((h) => `
+          <li class="habito-hoje em-breve" data-habito="${h.id}">
+            <span class="marcar-vazio" aria-hidden="true">📅</span>
+            <a class="habito-texto" href="#/habitos/${h.id}">
+              <span class="habito-nome">${escapar(h.nome)} ${etiquetaTipo(h)}</span>
+              <span class="habito-detalhe">${maiuscula(textoComecaEm(h.meu))}</span>
+            </a>
+          </li>`).join("")}
+      </ul>` : ""}`;
 
   // Um ouvinte só para a caixa: ela é redesenhada a cada toque (um dia extra
   // feito sobe para a lista; desmarcado, volta para "Fez algo a mais hoje?").
@@ -197,6 +215,7 @@ function linhaMinha(ctx, h, feitos) {
   const outros = h.participantes
     .filter((p) => !p.souEu)
     .map((p) => {
+      if (p.inicio > p.hoje) return `<span class="suave">${escapar(p.nome)}: ${textoComecaEm(p)}</span>`;
       const ep = estadoHoje(h, p, feitos);
       if (ep.feito) return `<span class="ok">${escapar(p.nome)} já fez ✓</span>`;
       if (ep.semanal) {

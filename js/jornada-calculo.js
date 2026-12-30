@@ -88,6 +88,27 @@ export function proximoMarco(marcos) {
   return marcos.filter((m) => !m.atingido_em).sort((a, b) => a.valor - b.valor)[0] ?? null;
 }
 
+/**
+ * Marcos do mesmo valor (um de cada pessoa, por exemplo) viram uma fase só no
+ * caminho, com as mensagens juntas. Devolve [{ valor, marcos, atingida }] em
+ * ordem de valor; dentro da fase, na ordem de criação. O banco atinge os
+ * marcos do mesmo valor juntos, então a fase toda abre de uma vez.
+ */
+export function agruparFases(marcos) {
+  const porValor = new Map();
+  const ordenados = [...marcos].sort((a, b) => a.valor - b.valor || String(a.criado_em ?? "").localeCompare(String(b.criado_em ?? "")));
+  for (const m of ordenados) {
+    if (!porValor.has(m.valor)) porValor.set(m.valor, []);
+    porValor.get(m.valor).push(m);
+  }
+  return [...porValor].map(([valor, lista]) => ({ valor, marcos: lista, atingida: lista.some((m) => m.atingido_em) }));
+}
+
+/** A próxima fase a atingir, ou null. */
+export function proximaFase(marcos) {
+  return agruparFases(marcos).find((f) => !f.atingida) ?? null;
+}
+
 /** Marcos atingidos que esta pessoa ainda não viu comemorados. */
 export function marcosNovos(marcos, vistos) {
   return marcos.filter((m) => m.atingido_em && !vistos.has(m.id));

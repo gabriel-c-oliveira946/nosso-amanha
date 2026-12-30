@@ -57,5 +57,19 @@ ok("…e nada depois de visto", j.marcosNovos(marcos, new Set(["a"])).length, 0)
 ok("R$ 15 mil, R$ 12,5 mil, R$ 30 mil, R$ 800, R$ 1 mil",
   [1500000, 1250000, 3000000, 80000, 100000].map(j.reaisCurto), ["R$ 15 mil", "R$ 12,5 mil", "R$ 30 mil", "R$ 800", "R$ 1 mil"]);
 
+// ---- Marcos do mesmo valor: uma fase só ----
+const mj = [
+  { id: "g20", valor: 2000000, escrito_por: "G", criado_em: "3" },
+  { id: "g15", valor: 1500000, escrito_por: "G", criado_em: "2" },
+  { id: "a15", valor: 1500000, escrito_por: "A", criado_em: "1" },
+  { id: "a10", valor: 1000000, escrito_por: "A", criado_em: "1", atingido_em: "x" },
+];
+ok("agruparFases: uma fase por valor, em ordem; dentro, na ordem de criação",
+  j.agruparFases(mj).map((fs) => [fs.valor, fs.marcos.map((m) => m.id), fs.atingida]),
+  [[1000000, ["a10"], true], [1500000, ["a15", "g15"], false], [2000000, ["g20"], false]]);
+ok("proximaFase: a de R$ 15 mil, com as duas mensagens", j.proximaFase(mj)?.marcos.map((m) => m.id), ["a15", "g15"]);
+ok("proximaFase: nenhuma quando tudo foi atingido", j.proximaFase([{ id: "x", valor: 1, atingido_em: "x" }]), null);
+ok("agruparFases não muda a lista recebida", mj.map((m) => m.id), ["g20", "g15", "a15", "a10"]);
+
 console.log(f ? `\n${f} FALHA(S)` : "\nTudo certo.");
 process.exit(f ? 1 : 0);

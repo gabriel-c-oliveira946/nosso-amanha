@@ -7,9 +7,11 @@
 // Num hábito "Nosso", os dois mudam o nome, mas a configuração de cada pessoa
 // só ela mesma muda. Quem cria (ou transforma em "Nosso") preenche a
 // configuração inicial do outro.
+// "Começa em" (opcional, por pessoa): antes dessa data o hábito não manda
+// lembrete e não entra na porcentagem nem na sequência.
 // Os lembretes são enviados pelo servidor (Etapa 3: enviar-lembretes).
 import { carregarHabito, salvarHabito, definirHabitoAtivo, enviarAvisosAgora } from "../supabase.js";
-import { horariosDe, descreverHorarios, descreverFrequencia } from "../habitos-calculo.js";
+import { horariosDe, descreverHorarios, descreverFrequencia, textoComecaEm } from "../habitos-calculo.js";
 import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
 import { prepararHabito, nomeDe, linkVoltar } from "./habitos-comum.js";
 
@@ -65,6 +67,7 @@ export async function mostrar(raiz, ctx, habitoId) {
       horarios: horariosDe(atual),
       lembrete: atual?.lembrete ?? false,
       detalhe: atual?.detalhe ?? "",
+      comeca_em: atual?.comeca_em ?? "", // "" = começa já
     };
   }
   const diasDaConfig = (c) => (c.frequencia === "semana" ? c.preferidos : c.dias);
@@ -150,13 +153,14 @@ export async function mostrar(raiz, ctx, habitoId) {
     if (soLeitura(id)) {
       const nome = escapar(nomeDe(ctx, id));
       const frequencia = descreverFrequencia({ frequencia: c.frequencia, vezes_semana: c.vezes, dias_semana: diasDaConfig(c) });
-      const agenda = [frequencia, descreverHorarios({ horarios: c.horarios }), c.lembrete ? "lembrete ligado" : ""].filter(Boolean).join(" · ");
+      const atual = habito.participantes.find((p) => p.usuario_id === id);
+      const agenda = [textoComecaEm(atual), frequencia, descreverHorarios({ horarios: c.horarios }), c.lembrete ? "lembrete ligado" : ""].filter(Boolean).join(" · ");
       return `
         <section class="cartao participante so-leitura" data-usuario="${id}">
           ${titulo ? `<h2>${escapar(titulo)}</h2>` : ""}
           ${c.detalhe ? `<p>${escapar(c.detalhe)}</p>` : ""}
           <p class="suave">${escapar(agenda)}</p>
-          <p class="suave dica">Só ${nome} muda a própria frequência, horário, lembrete e detalhe.</p>
+          <p class="suave dica">Só ${nome} muda a própria frequência, horário, lembrete, detalhe e data de início.</p>
         </section>`;
     }
     const semanal = c.frequencia === "semana";
@@ -206,6 +210,10 @@ export async function mostrar(raiz, ctx, habitoId) {
         <label>Detalhe <span class="suave">(opcional)</span>
           <input data-campo="detalhe" maxlength="100" placeholder="Ex.: Python — avançado" value="${escapar(c.detalhe)}">
         </label>
+        <label>Começa em <span class="suave">(opcional)</span>
+          <input type="date" data-campo="comeca_em" value="${escapar(c.comeca_em)}">
+        </label>
+        <p class="suave dica">Antes dessa data, o hábito não manda lembrete e não conta na porcentagem nem na sequência. Em branco, começa já.</p>
       </section>`;
   }
 
@@ -322,6 +330,8 @@ export async function mostrar(raiz, ctx, habitoId) {
         ids.length > 1 ? `Escolha pelo menos um dia para ${nomeDe(ctx, semDias) === "Você" ? "você" : nomeDe(ctx, semDias)}.` : "Escolha pelo menos um dia da semana.",
         "erro");
     }
+    const dataRuim = ids.find((id) => !soLeitura(id) && config[id].comeca_em && !/^\d{4}-\d{2}-\d{2}$/.test(config[id].comeca_em));
+    if (dataRuim) return mensagem($("msg-habito"), "A data de início não é válida. Escolha outra (ou deixe em branco).", "erro");
     const participantes = ids.map((id) => {
       const c = config[id];
       return {
@@ -332,6 +342,7 @@ export async function mostrar(raiz, ctx, habitoId) {
         horarios: horariosValidos(c),
         lembrete: podeTerLembrete(c) && c.lembrete,
         detalhe: c.detalhe.trim() || null,
+        comeca_em: c.comeca_em || null,
       };
     });
 

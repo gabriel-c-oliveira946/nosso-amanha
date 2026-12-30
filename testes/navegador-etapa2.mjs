@@ -195,9 +195,9 @@ await foto("form-so-meu");
 await pagina.$eval("#salvar-habito", (e) => e.click());
 await espera(700);
 let [, corpo] = ultimoRpc() ?? [];
-confere("salvar_habito recebe nome, tipo e configuração (dias em ordem, 07:00, lembrete, detalhe)",
+confere("salvar_habito recebe nome, tipo e configuração (dias em ordem, 07:00, lembrete, detalhe, sem “Começa em”)",
   corpo?.p_habito === null && corpo.p_nome === "Academia" && corpo.p_tipo === "individual" && corpo.p_participantes.length === 1 &&
-  JSON.stringify(corpo.p_participantes[0]) === JSON.stringify({ usuario_id: EU, frequencia: "dias", vezes_semana: null, dias_semana: [...diasAcademia].sort((a, b) => a - b), horarios: ["07:00"], lembrete: true, detalhe: "Peito e costas" }), corpo);
+  JSON.stringify(corpo.p_participantes[0]) === JSON.stringify({ usuario_id: EU, frequencia: "dias", vezes_semana: null, dias_semana: [...diasAcademia].sort((a, b) => a - b), horarios: ["07:00"], lembrete: true, detalhe: "Peito e costas", comeca_em: null }), corpo);
 confere("depois de criar, volta para a lista e mostra aviso", (await pagina.url()).endsWith("#/habitos") && (await aviso()).includes("criado"));
 
 // ---- criar "Nosso" ----

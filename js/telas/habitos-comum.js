@@ -3,6 +3,7 @@
 import { marcarFeito, desmarcarFeito, enviarAvisosAgora, carregarMeusIncentivos, darIncentivo } from "../supabase.js";
 import {
   dataNoFuso, hojeNoFuso, vale, descreverFrequencia, descreverHorarios, ehSemanal, situacaoDaSemana,
+  inicioDoHabito, textoComecaEm,
 } from "../habitos-calculo.js";
 import { escapar, aviso, sortear } from "../util.js";
 
@@ -18,20 +19,24 @@ export function fusoDe(ctx, usuarioId) {
 }
 
 /**
- * Acrescenta a cada participante: nome, souEu, fuso, inicio (a data em que
- * entrou no hábito, no fuso dela) e hoje (no fuso dela). Eu venho primeiro.
+ * Acrescenta a cada participante: nome, souEu, fuso, entrada (a data em que
+ * entrou no hábito, no fuso dela), inicio (o primeiro dia que conta: a
+ * entrada ou o "Começa em", o que vier depois) e hoje (no fuso dela). Eu
+ * venho primeiro.
  */
 export function prepararHabito(habito, ctx) {
   const eu = ctx.usuario.id;
   const participantes = habito.participantes
     .map((p) => {
       const fuso = fusoDe(ctx, p.usuario_id);
+      const entrada = dataNoFuso(p.criado_em, fuso);
       return {
         ...p,
         nome: nomeDe(ctx, p.usuario_id),
         souEu: p.usuario_id === eu,
         fuso,
-        inicio: dataNoFuso(p.criado_em, fuso),
+        entrada,
+        inicio: inicioDoHabito(entrada, p.comeca_em ?? null),
         hoje: hojeNoFuso(fuso),
       };
     })
@@ -70,9 +75,12 @@ export function pendenteHoje(p, datas) {
   return vale(p, p.hoje);
 }
 
-/** "Seg, Qua, Sex · 07:00" ou "3 vezes por semana · de preferência Seg, Qua · 07:00" */
+/**
+ * "Seg, Qua, Sex · 07:00" ou "3 vezes por semana · de preferência Seg, Qua · 07:00".
+ * Antes do "Começa em": "começa em 05/01 · Seg, Qua, Sex · 07:00".
+ */
 export function resumoDaAgenda(p) {
-  return [descreverFrequencia(p), descreverHorarios(p)].filter(Boolean).join(" · ");
+  return [textoComecaEm(p), descreverFrequencia(p), descreverHorarios(p)].filter(Boolean).join(" · ");
 }
 
 export function etiquetaTipo(habito) {

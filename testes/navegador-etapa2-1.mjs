@@ -286,7 +286,7 @@ await clicar("#salvar-habito");
 await espera(700);
 let [, corpo] = ultimoRpc();
 confere("salvar envia semana, 4 vezes, preferido terça, 18:30, lembrete", JSON.stringify(corpo.p_participantes[0]) === JSON.stringify({
-  usuario_id: EU, frequencia: "semana", vezes_semana: 4, dias_semana: [2], horarios: ["18:30"], lembrete: true, detalhe: null }), corpo.p_participantes);
+  usuario_id: EU, frequencia: "semana", vezes_semana: 4, dias_semana: [2], horarios: ["18:30"], lembrete: true, detalhe: null, comeca_em: null }), corpo.p_participantes);
 t = await texto();
 confere("lista mostra '4 vezes por semana · de preferência Ter · 18:30 🔔'", t.includes("4 vezes por semana · de preferência Ter · 18:30 🔔"), t);
 
