@@ -48,10 +48,11 @@ Supabase. Testam RLS, permissões e funções como cada pessoa logada.
 | `banco-marcos-juntos.mjs` | Marcos com o mesmo valor: atingidos juntos, um aviso por pessoa (falando das duas mensagens) e nenhum marco novo num valor que já foi atingido |
 | `banco-comeca-em.mjs` | "Começa em" no hábito: salvar (data inválida, app antigo sem o campo, cada um muda só a própria), sem lembrete antes da data e o aviso do hábito "Nosso" sem "é a sua vez" |
 | `banco-apagar-marco.mjs` | Apagar marco pela função `apagar_marco`: reproduz o DELETE que não apagava (regra antiga no banco), e confere quem pode apagar e o motivo quando não pode |
+| `banco-quantidade.mjs` | Hábito de quantidade (Etapa 5.1): salvar meta e unidade (valores inválidos, app antigo sem os campos, cada um muda só a sua), somar e tirar (`ajustar_quantidade`: só a própria pessoa, hoje ou ontem), "Fiz ontem" (`completar_quantidade`), feito só na meta (também na semana), lembretes "Faltam X copos hoje" até a meta, o aviso do hábito "Nosso" uma vez, ao chegar na meta, e trocar de "Sim ou não" para quantidade (ou mudar a meta) sem desfazer os dias antigos |
 | `banco-permissoes.mjs` | Cada gravação do app com o SQL que o PostgREST gera (upsert, insert, update, delete) |
 
 `banco-etapa3.mjs`, `banco-etapa4-2.mjs`, `banco-etapa5a.mjs`, `banco-etapa5b.mjs`, `banco-marcos-juntos.mjs`,
-`banco-comeca-em.mjs`, `banco-apagar-marco.mjs` e `banco-permissoes.mjs` carregam as migrações da pasta
+`banco-comeca-em.mjs`, `banco-apagar-marco.mjs`, `banco-quantidade.mjs` e `banco-permissoes.mjs` carregam as migrações da pasta
 (`banco-etapa4-2.mjs` para antes da 4.2, cria dados no formato antigo e depois
 roda a 4.2 e as seguintes) (os outros têm a lista fixa da própria etapa). A base comum dos testes
 novos está em `_banco.mjs`. Para ver o erro que uma migração corrige, rode
@@ -65,7 +66,7 @@ node banco-permissoes.mjs ../supabase/migrations 20261221000000_etapa4_1_permiss
 
 Testam as contas do app direto em `../js`:
 
-- `calculo-habitos.mjs`: dias, semanas, sequência e porcentagem.
+- `calculo-habitos.mjs`: dias, semanas, sequência e porcentagem; textos da quantidade ("3 de 8 copos", "Faltam 5 copos hoje") e quando mostrar copinhos.
 - `calculo-dinheiro.mjs`: centavos, formato em reais e "Posso gastar" (com as entradas extras).
 - `calculo-caixinha.mjs`: saldo, histórico mês a mês sem contar o déficit duas vezes, promessas x meta, "Sugerir divisão" e o desconto no "Posso gastar".
 - `calculo-jornada.mjs`: o ponto do caminho da jornada para cada valor, marcos afastados para não se sobreporem, próximo marco e comemorações ainda não vistas.
@@ -93,6 +94,7 @@ Abrem o app no Chrome sem janela, num celular simulado, com o Supabase falso
 | `navegador-etapa5a.mjs` | Caixinha: "Juntos guardamos", "Ver detalhes", "Este mês" e "Sugerir divisão", histórico, Guardar, Retirar, Atualizar saldo, editar metas, criar a caixinha e o aviso no Meu plano (relógio fixo em 10/02/2027) |
 | `navegador-etapa5b.mjs` | Jornada da meta, marcos (criar, editar, apagar, ler), comemoração do marco atingido, fase que continua atingida depois de uma retirada, apagar o próprio marco atingido, marcos do mesmo valor numa fase só, a barra de navegação por cima do casal, confirmação de valor acima do dobro da meta mensal e o resumo da caixinha na tela Hoje (relógio fixo em 10/02/2027) |
 | `navegador-comeca-em.mjs` | "Começa em" no hábito: "Começa em DD/MM" na tela Hoje (sem marcar), na lista e no detalhe, dias antes do início fora da porcentagem e da sequência, e o campo no formulário (relógio fixo em 22/12/2026) |
+| `navegador-quantidade.mjs` | Hábito de quantidade e modelos prontos (Etapa 5.1): "+1" e "−" na tela Hoje com copinhos (ou barra), toques rápidos em ordem e a volta quando o servidor recusa, passar da meta, modo semanal, "Fiz ontem", "Ana: 5 de 8 copos", contadores de hoje e ontem no detalhe, "Como marcar" no formulário e a lista de modelos que só preenche o formulário e os dias antigos de um hábito que virou quantidade (relógio fixo em 22/12/2026) |
 | `navegador-etapa4-2.mjs` | "+ Entrada" e a lista verde, vários horários no formulário e "Marcar como feito hoje" no detalhe do hábito (relógio fixo em 22/12/2026) |
 
 Usam a porta 8899; não rode dois ao mesmo tempo.

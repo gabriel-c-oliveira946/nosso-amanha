@@ -92,5 +92,16 @@ const r20 = c.resumoDoMes(comecaDia20, antesEDepois, "2026-12-01", "2026-12-22")
 ok("porcentagem também não (2 de 2 = 100%; os de antes viram extras)", [r20.feitos, r20.valiam, r20.porcentagem, r20.extras], [2, 2, 100, 2]);
 const semComeca = c.resumoDoMes({ frequencia: "semana", vezes_semana: 1, dias_semana: [], inicio: "2026-12-14" }, new Set(["2026-12-08"]), "2026-12-01", "2026-12-22");
 ok("semanal: a semana feita antes do início (07 a 13/12) não conta; a de 14/12 conta e faltou", [semComeca.feitos, semComeca.valiam], [0, 1]);
+// ---- Quantidade (Etapa 5.1) ----
+const agua = { medida: "quantidade", meta_dia: 8, unidade: "copos" };
+const simNao = { medida: "sim_nao", meta_dia: null, unidade: null };
+ok("ehQuantidade", [c.ehQuantidade(agua), c.ehQuantidade(simNao), c.ehQuantidade({})], [true, false, false]);
+ok("metaDoDia: a meta na quantidade, 1 no sim ou não", [c.metaDoDia(agua), c.metaDoDia(simNao), c.metaDoDia({})], [8, 1, 1]);
+ok("textoQuantidade", c.textoQuantidade(agua, 3), "3 de 8 copos");
+ok("descreverMeta", [c.descreverMeta(agua), c.descreverMeta(simNao)], ["8 copos por dia", ""]);
+ok("textoFalta (igual ao lembrete)", [c.textoFalta(agua, 0), c.textoFalta(agua, 5), c.textoFalta(agua, 7), c.textoFalta(agua, 8), c.textoFalta(agua, 10)],
+  ["Faltam 8 copos hoje", "Faltam 3 copos hoje", "Falta 1 para a meta de 8 copos hoje", "", ""]);
+ok("ehDeCopos: copo, copos, copinhos, \"copos de 300 ml\"", ["copo", "Copos", "copinhos", " copos de 300 ml "].map((u) => c.ehDeCopos({ ...agua, unidade: u })), [true, true, true, true]);
+ok("ehDeCopos: não para páginas, copeiro nem sim ou não", [c.ehDeCopos({ ...agua, unidade: "páginas" }), c.ehDeCopos({ ...agua, unidade: "copeiro" }), c.ehDeCopos(simNao)], [false, false, false]);
 console.log(f ? f + " FALHA(S)" : "Tudo certo.");
 process.exit(f ? 1 : 0);

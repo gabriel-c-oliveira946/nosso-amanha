@@ -6,18 +6,27 @@
 // Etapa 3: "Dar um incentivo" nos hábitos que o par ainda não fez, e
 // #/hoje/gasto (toque no lembrete "Anotou seus gastos de hoje?") abre o + Gasto.
 // Etapa 5b: resumo da caixinha (barra de progresso e o próximo marco).
-import { carregarHabitos, carregarRegistros } from "../supabase.js";
+// Etapa 5.1: hábito de quantidade: cada toque soma 1 ("−" desfaz), com
+// copinhos enchendo quando a unidade é "copos". Só fica feito na meta.
+import { carregarHabitos, carregarRegistros, completarQuantidade } from "../supabase.js";
 import {
   somarDias, vale, descreverHorarios, ehSemanal, situacaoDaSemana, ehDiaExtra, segundaDaSemana, diaDaSemana,
-  textoComecaEm,
+  textoComecaEm, ehQuantidade, textoQuantidade, ehDeCopos, textoFalta,
 } from "../habitos-calculo.js";
-import { escapar, hojePorExtenso, saudacao } from "../util.js";
+import { escapar, hojePorExtenso, saudacao, aviso } from "../util.js";
 import { carregarFinancas, cartaoPossoGastar, abrirDialogoGasto } from "./dinheiro-comum.js";
 import { desenharResumoCaixinha } from "./caixinha.js";
 import {
   prepararHabito, indiceDeRegistros, chave, etiquetaTipo, alternarFeito, ICONE_CHECK,
   datasFeitas, pendenteHoje, carregarIncentivadosHoje, botaoIncentivo, ligarIncentivos,
+  indiceDeQuantidades, ajustarContagem, copinhos, mensagemDeIncentivo,
 } from "./habitos-comum.js";
+
+// Quantidade de cada dia ("habito|usuario|data"), dos hábitos de quantidade.
+// É da tela aberta: refeito a cada vez que ela é mostrada.
+let quantidades = new Map();
+// O último "+1" tocado: o copinho dele enche com animação.
+let ultimoToque = null;
 
 export async function mostrar(raiz, ctx, parametros = []) {
   const fuso = ctx.perfil.fuso_horario;
@@ -91,7 +100,9 @@ export async function mostrar(raiz, ctx, parametros = []) {
       carregarRegistros(habitos.map((h) => h.id), desde),
       par ? carregarIncentivadosHoje(ctx) : new Set(),
     ]);
-    feitos = indiceDeRegistros(registros);
+    feitos = indiceDeRegistros(registros, habitos);
+    quantidades = indiceDeQuantidades(registros);
+    ultimoToque = null;
     incentivados = jaIncentivados;
   } catch (e) {
     $("meus-habitos").innerHTML = `<h2>Meus hábitos de hoje</h2><p class="msg erro">${escapar(e.message)}</p>`;
@@ -109,17 +120,25 @@ export async function mostrar(raiz, ctx, parametros = []) {
 
 
 /**
- * { feito, semanal, extra, feitas, meta, batida, extras }
+ * { feito, q, semanal, extra, feitas, meta, batida, extras }
  * extra: no modo "dias", hoje não é dia do hábito; no modo "semana", marcar
  * hoje é (ou seria) uma vez além da meta.
+ * q: quanto já fez hoje (hábito de quantidade; feito só na meta).
  */
 function estadoHoje(h, p, feitos) {
   const datas = datasFeitas(feitos, h.id, p.usuario_id);
   const feito = datas.has(p.hoje);
-  if (!ehSemanal(p)) return { feito, semanal: false, extra: !vale(p, p.hoje) };
+  const q = quantidades.get(chave(h.id, p.usuario_id, p.hoje)) ?? 0;
+  if (!ehSemanal(p)) return { feito, q, semanal: false, extra: !vale(p, p.hoje) };
   const semana = situacaoDaSemana(p, datas, p.hoje);
   const extra = feito ? ehDiaExtra(p, p.hoje, datas) : semana.batida;
-  return { feito, semanal: true, extra, ...semana };
+  return { feito, q, semanal: true, extra, ...semana };
+}
+
+/** "Ana: 5 de 8 copos" (o par num hábito "Nosso" de quantidade). */
+function linhaQuantidadeDoPar(p, e) {
+  const texto = `${escapar(p.nome)}: ${escapar(textoQuantidade(p, e.q))}`;
+  return e.feito ? `<span class="ok">${texto} ✓</span>` : `<span class="suave">${texto}</span>`;
 }
 
 const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -136,12 +155,14 @@ function contadorDaSemana(e) {
 function desenharMeus(caixa, ctx, habitos, feitos) {
   const meus = habitos.filter((h) => h.meu);
   const feitoHoje = (h) => feitos.has(chave(h.id, ctx.usuario.id, h.meu.hoje));
+  // Quantidade já começada hoje também não some da lista (nem num dia extra).
+  const comecouHoje = (h) => feitoHoje(h) || quantidades.has(chave(h.id, ctx.usuario.id, h.meu.hoje));
   // No modo semanal, vale todo dia: o hábito aparece sempre na lista.
   const valeHoje = (h) => vale(h.meu, h.meu.hoje);
   // Na lista: os que valem hoje e os "dias extras" já feitos hoje (feito nunca some).
-  const naLista = [...meus.filter(valeHoje), ...meus.filter((h) => !valeHoje(h) && feitoHoje(h))];
+  const naLista = [...meus.filter(valeHoje), ...meus.filter((h) => !valeHoje(h) && comecouHoje(h))];
   // Os outros podem ser feitos como dia extra.
-  const foraDeHoje = meus.filter((h) => !valeHoje(h) && !feitoHoje(h) && h.meu.inicio <= h.meu.hoje);
+  const foraDeHoje = meus.filter((h) => !valeHoje(h) && !comecouHoje(h) && h.meu.inicio <= h.meu.hoje);
   // Ainda não começaram ("Começa em" no futuro): só aparecem, sem marcar.
   const emBreve = meus.filter((h) => h.meu.inicio > h.meu.hoje && !feitoHoje(h));
 
@@ -183,6 +204,8 @@ function desenharMeus(caixa, ctx, habitos, feitos) {
   // Um ouvinte só para a caixa: ela é redesenhada a cada toque (um dia extra
   // feito sobe para a lista; desmarcado, volta para "Fez algo a mais hoje?").
   caixa.onclick = (ev) => {
+    const contar = ev.target.closest("[data-somar], [data-tirar]");
+    if (contar) return somarOuTirar(ctx, habitos, feitos, caixa, contar);
     const botao = ev.target.closest("[data-marcar]");
     if (!botao) return;
     const h = meus.find((x) => x.id === botao.dataset.marcar);
@@ -208,6 +231,38 @@ function desenharMeus(caixa, ctx, habitos, feitos) {
   };
 }
 
+/** "+1" ou "−" num hábito de quantidade (Etapa 5.1). */
+function somarOuTirar(ctx, habitos, feitos, caixa, botao) {
+  const somar = Boolean(botao.dataset.somar);
+  const h = habitos.find((x) => x.id === (botao.dataset.somar || botao.dataset.tirar));
+  const data = h.meu.hoje;
+  const antes = estadoHoje(h, h.meu, feitos);
+  const outros = h.participantes.filter((p) => !p.souEu && vale(p, p.hoje));
+  const bateSemana = !antes.feito && antes.semanal && !antes.batida && antes.feitas + 1 >= antes.meta;
+  const k = chave(h.id, ctx.usuario.id, data);
+  ultimoToque = somar ? k : null;
+  ajustarContagem({
+    ctx,
+    habito: h,
+    data,
+    delta: somar ? 1 : -1,
+    atual: antes.q,
+    extra: antes.extra,
+    mensagem: bateSemana ? "Meta da semana batida! 🎉" : null,
+    osDoisFizeram: outros.length > 0 && outros.every((p) => feitos.has(chave(h.id, p.usuario_id, p.hoje))),
+    aoMudar: (q) => {
+      if (q > 0) quantidades.set(k, q); else quantidades.delete(k);
+      if (q >= h.meu.meta_dia) feitos.add(k); else feitos.delete(k);
+      desenharMeus(caixa, ctx, habitos, feitos);
+      // O foco volta para o mesmo botão (a lista foi redesenhada).
+      const seletor = `[data-${somar ? "somar" : "tirar"}="${h.id}"]`;
+      const igual = caixa.querySelector(seletor);
+      if (igual && !igual.disabled) igual.focus({ preventScroll: true });
+      else caixa.querySelector(`[data-somar="${h.id}"]`)?.focus({ preventScroll: true });
+    },
+  });
+}
+
 function linhaMinha(ctx, h, feitos) {
   const e = estadoHoje(h, h.meu, feitos);
   const detalhes = [h.meu.detalhe, e.extra && !e.semanal ? "" : descreverHorarios(h.meu)].filter(Boolean).join(" · ");
@@ -217,6 +272,7 @@ function linhaMinha(ctx, h, feitos) {
     .map((p) => {
       if (p.inicio > p.hoje) return `<span class="suave">${escapar(p.nome)}: ${textoComecaEm(p)}</span>`;
       const ep = estadoHoje(h, p, feitos);
+      if (ehQuantidade(p) && (vale(p, p.hoje) || ep.q)) return linhaQuantidadeDoPar(p, ep);
       if (ep.feito) return `<span class="ok">${escapar(p.nome)} já fez ✓</span>`;
       if (ep.semanal) {
         return ep.batida
@@ -226,6 +282,7 @@ function linhaMinha(ctx, h, feitos) {
       return vale(p, p.hoje) ? `<span class="suave">${escapar(p.nome)} ainda não</span>` : "";
     })
     .filter(Boolean);
+  if (ehQuantidade(h.meu)) return linhaDeQuantidade(ctx, h, e, detalhes, outros);
   const classes = ["habito-hoje", e.feito && "feito", e.extra && "extra", e.semanal && e.batida && "meta-feita"].filter(Boolean);
   const rotulo = `${e.feito ? "Desmarcar" : "Marcar"} ${h.nome} como feito${e.extra ? (e.semanal ? " (extra)" : " (dia extra)") : ""}`;
   return `
@@ -237,6 +294,35 @@ function linhaMinha(ctx, h, feitos) {
         ${detalhes ? `<span class="habito-detalhe">${escapar(detalhes)}</span>` : ""}
         ${outros.length ? `<span class="habito-detalhe">${outros.join(" · ")}</span>` : ""}
       </a>
+    </li>`;
+}
+
+/**
+ * Hábito de quantidade: "+1" no lugar do ✓ (cada toque soma 1, e dá para
+ * passar da meta), "3 de 8 copos", copinhos ou barra, e "−" para desfazer.
+ */
+function linhaDeQuantidade(ctx, h, e, detalhes, outros) {
+  const p = h.meu;
+  const k = chave(h.id, p.usuario_id, p.hoje);
+  const progresso = ehDeCopos(p)
+    ? copinhos(p, e.q, { novo: ultimoToque === k })
+    : `<span class="barra-quantidade" aria-hidden="true"><i style="width:${Math.min(100, Math.round((100 * e.q) / p.meta_dia))}%"></i></span>`;
+  const situacao = e.feito
+    ? `${textoQuantidade(p, e.q)} ✓`
+    : e.q ? `${textoQuantidade(p, e.q)} · ${textoFalta(p, e.q).replace(/ hoje$/, "")}` : textoQuantidade(p, e.q);
+  const classes = ["habito-hoje", "quantidade", e.feito && "feito", e.extra && "extra", e.semanal && e.batida && "meta-feita"].filter(Boolean);
+  return `
+    <li class="${classes.join(" ")}" data-habito="${h.id}">
+      <button class="marcar somar" data-somar="${h.id}" aria-label="Somar 1 em ${escapar(h.nome)}: ${escapar(textoQuantidade(p, e.q))}">+1</button>
+      <a class="habito-texto" href="#/habitos/${h.id}">
+        <span class="habito-nome">${escapar(h.nome)} ${etiquetaTipo(h)}${e.extra && e.feito ? " " + etiquetaExtra(e.semanal) : ""}</span>
+        <span class="habito-detalhe contador" aria-live="polite">${escapar(situacao)}</span>
+        ${progresso}
+        ${e.semanal ? `<span class="habito-detalhe">${escapar(contadorDaSemana(e))}</span>` : ""}
+        ${detalhes ? `<span class="habito-detalhe">${escapar(detalhes)}</span>` : ""}
+        ${outros.length ? `<span class="habito-detalhe">${outros.join(" · ")}</span>` : ""}
+      </a>
+      <button class="tirar" data-tirar="${h.id}" aria-label="Tirar 1 de ${escapar(h.nome)}" ${e.q ? "" : "disabled"}>−</button>
     </li>`;
 }
 
@@ -265,11 +351,15 @@ function desenharOntem(caixa, ctx, habitos, feitos) {
     <h2>Ficou algo de ontem?</h2>
     <p class="suave">Se você fez e esqueceu de marcar, ainda dá tempo.</p>
     <ul class="lista-ontem">
-      ${pendentes.map((h) => `
+      ${pendentes.map((h) => {
+        const q = quantidades.get(chave(h.id, ctx.usuario.id, somarDias(h.meu.hoje, -1))) ?? 0;
+        return `
         <li>
-          <span>${escapar(h.nome)}</span>
+          <span>${escapar(h.nome)}${ehQuantidade(h.meu) && q
+            ? ` <span class="suave">(${escapar(textoQuantidade(h.meu, q))})</span>` : ""}</span>
           <button class="botao secundario pequeno" data-ontem="${h.id}">Fiz ontem</button>
-        </li>`).join("")}
+        </li>`;
+      }).join("")}
     </ul>`;
 
   for (const botao of caixa.querySelectorAll("[data-ontem]")) {
@@ -277,6 +367,7 @@ function desenharOntem(caixa, ctx, habitos, feitos) {
       const h = pendentes.find((x) => x.id === botao.dataset.ontem);
       const data = somarDias(h.meu.hoje, -1);
       const k = chave(h.id, ctx.usuario.id, data);
+      if (ehQuantidade(h.meu)) return completarOntem(ctx, habitos, feitos, h, data, botao);
       alternarFeito({
         ctx,
         habitoId: h.id,
@@ -292,6 +383,27 @@ function desenharOntem(caixa, ctx, habitos, feitos) {
         },
       });
     };
+  }
+}
+
+/** "Fiz ontem" num hábito de quantidade: completa a meta de ontem. */
+async function completarOntem(ctx, habitos, feitos, h, data, botao) {
+  const k = chave(h.id, ctx.usuario.id, data);
+  botao.disabled = true;
+  botao.textContent = "Marcando…";
+  try {
+    quantidades.set(k, await completarQuantidade(h.id, data));
+    feitos.add(k);
+    botao.textContent = "Marcado ✓";
+    const item = botao.closest("li").querySelector(".suave");
+    if (item) item.textContent = `(${textoQuantidade(h.meu, quantidades.get(k))})`;
+    aviso(mensagemDeIncentivo(ctx));
+    const meus = document.getElementById("meus-habitos");
+    if (meus) desenharMeus(meus, ctx, habitos, feitos);
+  } catch (e) {
+    botao.disabled = false;
+    botao.textContent = "Fiz ontem";
+    aviso(e.message, "erro");
   }
 }
 
@@ -328,7 +440,12 @@ function desenharDoPar(caixa, ctx, par, habitos, feitos, incentivados) {
     : quantos === doDia.length ? `Tudo feito hoje! 🎉`
     : `${quantos} de ${doDia.length} em dia até agora.`;
 
-  const situacao = (e) => {
+  const situacao = (e, p) => {
+    if (ehQuantidade(p)) {
+      const conta = textoQuantidade(p, e.q);
+      if (!e.semanal) return e.feito ? `Feito · ${conta}` : conta;
+      return e.feito ? `Feito hoje · ${conta} · ${e.feitas} de ${e.meta} na semana` : `${conta} · ${contadorDaSemana(e)}`;
+    }
     if (!e.semanal) return e.feito ? "Feito" : "Ainda não";
     if (e.feito) return `Feito hoje · ${e.feitas} de ${e.meta} na semana`;
     return contadorDaSemana(e);
@@ -343,7 +460,7 @@ function desenharDoPar(caixa, ctx, par, habitos, feitos, incentivados) {
           <span class="estado" aria-hidden="true">${emDia ? ICONE_CHECK : ""}</span>
           <a class="habito-texto" href="#/habitos/${h.id}">
             <span class="habito-nome">${escapar(h.nome)} ${etiquetaTipo(h)}${e.feito && e.extra ? " " + etiquetaExtra(e.semanal) : ""}</span>
-            <span class="habito-detalhe">${escapar(situacao(e))}${p.detalhe ? " · " + escapar(p.detalhe) : ""}</span>
+            <span class="habito-detalhe">${escapar(situacao(e, p))}${p.detalhe ? " · " + escapar(p.detalhe) : ""}</span>
           </a>
           ${pendenteHoje(p, datasFeitas(feitos, h.id, p.usuario_id)) ? botaoIncentivo(h, { id: par.id, nome: par.nome }, incentivados) : ""}
         </li>`).join("")}

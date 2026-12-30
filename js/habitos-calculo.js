@@ -70,6 +70,40 @@ export function textoComecaEm(participante) {
   return participante.inicio > participante.hoje ? `começa em ${diaEMes(participante.inicio)}` : "";
 }
 
+// ---- Quantidade (Etapa 5.1) ----
+// Cada pessoa escolhe como marcar: "sim_nao" (um toque = feito) ou
+// "quantidade" (meta do dia e unidade; cada toque soma 1). Na quantidade, o
+// dia só conta como feito ao chegar na meta (porcentagem, sequência, semana).
+
+export const ehQuantidade = (participante) => participante?.medida === "quantidade";
+
+/** Quanto precisa no dia para contar como feito (1 no "Sim ou não"). */
+export const metaDoDia = (participante) => (ehQuantidade(participante) ? participante.meta_dia : 1);
+
+/** "3 de 8 copos" */
+export function textoQuantidade(participante, quantidade) {
+  return `${quantidade} de ${participante.meta_dia} ${participante.unidade}`;
+}
+
+/** "8 copos por dia" (vazio no "Sim ou não"). */
+export function descreverMeta(participante) {
+  return ehQuantidade(participante) ? `${participante.meta_dia} ${participante.unidade} por dia` : "";
+}
+
+/** "Faltam 3 copos hoje" / "Falta 1 para a meta de 8 copos hoje" (como o lembrete). */
+export function textoFalta(participante, quantidade) {
+  const falta = participante.meta_dia - quantidade;
+  if (falta <= 0) return "";
+  return falta === 1
+    ? `Falta 1 para a meta de ${participante.meta_dia} ${participante.unidade} hoje`
+    : `Faltam ${falta} ${participante.unidade} hoje`;
+}
+
+/** Unidade "copo(s)" ou "copinho(s)": a tela Hoje mostra copinhos enchendo. */
+export function ehDeCopos(participante) {
+  return ehQuantidade(participante) && /^cop(o|os|inho|inhos)(\s|$)/i.test(participante.unidade.trim());
+}
+
 /** Segunda-feira da semana (segunda a domingo) que contém o dia. */
 export function segundaDaSemana(iso) {
   return somarDias(iso, -((diaDaSemana(iso) + 6) % 7));

@@ -1,6 +1,7 @@
 // Tela "Hábitos" (seção 4.3). Rotas:
 //   #/habitos              lista (meus, do par e nossos)
-//   #/habitos/novo         criar
+//   #/habitos/novo         modelos prontos (Etapa 5.1)
+//   #/habitos/novo/<modelo> criar (o modelo preenche; "zero" = em branco)
 //   #/habitos/<id>         calendário, sequência e porcentagem
 //   #/habitos/<id>/editar  editar
 // Na lista, um coração ao lado dos hábitos que o par ainda não fez hoje:
@@ -13,11 +14,13 @@ import {
   carregarIncentivadosHoje, botaoIncentivo, ligarIncentivos,
 } from "./habitos-comum.js";
 import * as formulario from "./habito-form.js";
+import * as modelos from "./habito-modelos.js";
 import * as detalhe from "./habito-detalhe.js";
 
 export async function mostrar(raiz, ctx, parametros = []) {
   const [id, acao] = parametros;
-  if (id === "novo") return formulario.mostrar(raiz, ctx, null);
+  if (id === "novo" && !acao) return modelos.mostrar(raiz, ctx);
+  if (id === "novo") return formulario.mostrar(raiz, ctx, null, modelos.acharModelo(acao));
   if (id && acao === "editar") return formulario.mostrar(raiz, ctx, id);
   if (id) return detalhe.mostrar(raiz, ctx, id);
   return mostrarLista(raiz, ctx);
@@ -60,7 +63,7 @@ async function mostrarLista(raiz, ctx) {
         carregarRegistros(comPar.map((h) => h.id), desde),
         carregarIncentivadosHoje(ctx),
       ]);
-      const feitos = indiceDeRegistros(registros);
+      const feitos = indiceDeRegistros(registros, comPar);
       incentivados = jaIncentivados;
       for (const h of comPar) if (pendenteHoje(doParDe(h), datasFeitas(feitos, h.id, par.id))) pendentes.add(h.id);
     } catch (e) {

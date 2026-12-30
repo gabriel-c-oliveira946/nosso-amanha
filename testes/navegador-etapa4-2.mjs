@@ -267,7 +267,7 @@ confere("apagar a entrada (com confirmação) e voltar ao amarelo", env?.busca.i
   (await aviso()).includes("Entrada apagada") && !(await texto()).includes("Entradas extras"), env);
 
 // ======== Até 5 horários por hábito ========
-await ir("#/habitos/novo");
+await ir("#/habitos/novo/zero");
 await pagina.type("#nome-habito", "Creatina");
 confere("começa com um campo de horário, sem '+ Outro horário' e lembrete desligado",
   JSON.stringify(await camposHorario()) === '[""]' && !(await pagina.$("[data-mais-horario]")) && await pagina.$eval('[data-campo="lembrete"]', (e) => e.disabled));

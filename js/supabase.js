@@ -189,7 +189,7 @@ export function enviarAvisosAgora() {
 
 const CAMPOS_HABITO =
   "id, criado_em, criado_por, nome, tipo, ativo, " +
-  "participantes:habito_participantes(usuario_id, criado_em, frequencia, vezes_semana, dias_semana, horarios, lembrete, detalhe, comeca_em)";
+  "participantes:habito_participantes(usuario_id, criado_em, frequencia, vezes_semana, dias_semana, horarios, lembrete, detalhe, comeca_em, medida, meta_dia, unidade)";
 
 /** Todos os hábitos do grupo (ativos e arquivados), com os participantes. */
 export async function carregarHabitos(grupoId) {
@@ -217,7 +217,7 @@ export async function carregarRegistros(habitoIds, desde) {
   if (!habitoIds.length) return [];
   const { data, error } = await supabase
     .from("habito_registros")
-    .select("habito_id, usuario_id, data")
+    .select("habito_id, usuario_id, data, quantidade, meta")
     .in("habito_id", habitoIds)
     .gte("data", desde)
     .order("data", { ascending: false })
@@ -285,6 +285,25 @@ export async function desmarcarFeito(habitoId, usuarioId, data) {
     .eq("usuario_id", usuarioId)
     .eq("data", data);
   if (error) throw traduzirMarcacao(error);
+}
+
+/**
+ * Hábito de quantidade (Etapa 5.1): soma (+1) ou tira (−1) no dia. Devolve
+ * a quantidade nova do dia (0 = apagou o registro).
+ */
+export async function ajustarQuantidade(habitoId, data, delta) {
+  const { data: quantidade, error } = await supabase
+    .rpc("ajustar_quantidade", { p_habito: habitoId, p_data: data, p_delta: delta });
+  if (error) throw traduzir(error);
+  return quantidade;
+}
+
+/** "Fiz ontem" num hábito de quantidade: completa a meta do dia. */
+export async function completarQuantidade(habitoId, data) {
+  const { data: quantidade, error } = await supabase
+    .rpc("completar_quantidade", { p_habito: habitoId, p_data: data });
+  if (error) throw traduzir(error);
+  return quantidade;
 }
 
 function traduzirMarcacao(erro) {
@@ -542,6 +561,12 @@ const ERROS = [
   [/dias_vazios/, "Escolha pelo menos um dia da semana."],
   [/vezes_invalidas/, "Escolha de 1 a 7 vezes por semana."],
   [/comeca_em_invalida/, "A data de início não é válida. Escolha outra (ou deixe em branco)."],
+  [/meta_invalida/, "A meta do dia precisa ser um número inteiro de 1 a 1000."],
+  [/unidade_vazia/, "Diga a unidade da meta (ex.: copos, páginas, minutos)."],
+  [/medida_invalida/, "Escolha como marcar: “Sim ou não” ou “Quantidade”."],
+  [/habito_sem_quantidade/, "Este hábito é de marcar “sim ou não”. Atualize a tela."],
+  [/so_hoje_ou_ontem/, "Só dá para marcar hoje ou ontem. Se virou o dia, puxe a tela para atualizar."],
+  [/quantidade_invalida/, "Não deu para somar. Tente de novo."],
   [/frequencia_invalida/, "Escolha a frequência do hábito."],
   [/so_o_dono_muda_tipo/, "Só quem criou o hábito pode mudar entre “Só meu” e “Nosso”."],
   [/so_o_dono_edita/, "Esse hábito é só do seu par: só ele(a) pode mudar."],

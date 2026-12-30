@@ -301,14 +301,14 @@ confere("texto do lembrete no hábito já não fala em 'próxima atualização'"
 
 // ---- Criar hábito "Nosso" avisa a Ana na hora ----
 const antesNosso = estado.funcao;
-await ir("#/habitos/novo");
+await ir("#/habitos/novo/zero");
 await pagina.type("#nome-habito", "Meditar");
 await pagina.click("label.opcao-tipo:nth-child(2)");
 await espera(150);
 await clicar("#salvar-habito");
 await espera(800);
 confere("criar hábito 'Nosso' chama enviar-lembretes", estado.funcao === antesNosso + 1, estado.funcao - antesNosso);
-await ir("#/habitos/novo");
+await ir("#/habitos/novo/zero");
 await pagina.type("#nome-habito", "Alongar");
 await clicar("#salvar-habito");
 await espera(800);

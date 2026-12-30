@@ -10,8 +10,12 @@
 // "Começa em" (opcional, por pessoa): antes dessa data o hábito não manda
 // lembrete e não entra na porcentagem nem na sequência.
 // Os lembretes são enviados pelo servidor (Etapa 3: enviar-lembretes).
+// "Como marcar" (Etapa 5.1, por pessoa): "Sim ou não" (um toque = feito) ou
+// "Quantidade" (meta do dia e unidade; cada toque soma 1).
+// Hábito novo pode vir de um modelo pronto (habito-modelos.js): o modelo só
+// preenche o formulário, e dá para mudar tudo antes de salvar.
 import { carregarHabito, salvarHabito, definirHabitoAtivo, enviarAvisosAgora } from "../supabase.js";
-import { horariosDe, descreverHorarios, descreverFrequencia, textoComecaEm } from "../habitos-calculo.js";
+import { horariosDe, descreverHorarios, descreverFrequencia, textoComecaEm, descreverMeta } from "../habitos-calculo.js";
 import { escapar, mensagem, comBotaoOcupado, aviso, confirmar } from "../util.js";
 import { prepararHabito, nomeDe, linkVoltar } from "./habitos-comum.js";
 
@@ -23,8 +27,12 @@ const DIAS = [
 const TODOS_OS_DIAS = [0, 1, 2, 3, 4, 5, 6];
 const VEZES_PADRAO = 3;
 const MAX_HORARIOS = 5; // Etapa 4.2
+const MAX_META = 1000;
+// Sugestões da unidade (dá para escrever qualquer uma).
+const UNIDADES = ["copos", "páginas", "minutos", "vezes", "km", "capítulos", "séries"];
 
-export async function mostrar(raiz, ctx, habitoId) {
+/** modelo: um dos MODELOS de habito-modelos.js (só para hábito novo). */
+export async function mostrar(raiz, ctx, habitoId, modelo = null) {
   const eu = ctx.usuario.id;
   const par = ctx.parceiro;
   let habito = null;
@@ -68,7 +76,12 @@ export async function mostrar(raiz, ctx, habitoId) {
       lembrete: atual?.lembrete ?? false,
       detalhe: atual?.detalhe ?? "",
       comeca_em: atual?.comeca_em ?? "", // "" = começa já
+      medida: atual?.medida === "quantidade" ? "quantidade" : "sim_nao",
+      meta: atual?.meta_dia ? String(atual.meta_dia) : "",
+      unidade: atual?.unidade ?? "",
     };
+    // Hábito novo a partir de um modelo: o modelo preenche (para os dois).
+    if (!habito && modelo) Object.assign(config[m.id], structuredClone(modelo.config));
   }
   const diasDaConfig = (c) => (c.frequencia === "semana" ? c.preferidos : c.dias);
   // Horários preenchidos, sem repetição e em ordem.
@@ -77,7 +90,8 @@ export async function mostrar(raiz, ctx, habitoId) {
   const podeTerLembrete = (c) => horariosValidos(c).length > 0 && diasDaConfig(c).length > 0;
   let tipo = habito?.tipo ?? "individual";
 
-  const voltarPara = habito ? "#/habitos/" + habito.id : "#/habitos";
+  // Hábito novo volta para a lista de modelos.
+  const voltarPara = habito ? "#/habitos/" + habito.id : "#/habitos/novo";
   raiz.innerHTML = `
     ${linkVoltar(voltarPara)}
     <header class="topo"><h1>${habito ? "Editar hábito" : "Novo hábito"}</h1></header>
@@ -86,7 +100,7 @@ export async function mostrar(raiz, ctx, habitoId) {
       <section class="cartao">
         <label>Nome
           <input id="nome-habito" maxlength="60" required placeholder="Ex.: Academia, Estudar"
-                 value="${escapar(habito?.nome ?? "")}">
+                 value="${escapar(habito?.nome ?? modelo?.nome ?? "")}">
         </label>
 
         <fieldset class="tipo" ${possoMudarTipo ? "" : "disabled"}>
@@ -100,6 +114,7 @@ export async function mostrar(raiz, ctx, habitoId) {
       </section>
 
       <div id="participantes"></div>
+      <datalist id="unidades-sugeridas">${UNIDADES.map((u) => `<option value="${u}">`).join("")}</datalist>
 
       <button class="botao" id="salvar-habito" type="submit">${habito ? "Salvar" : "Criar hábito"}</button>
       <p id="msg-habito" class="msg" role="status"></p>
@@ -154,19 +169,41 @@ export async function mostrar(raiz, ctx, habitoId) {
       const nome = escapar(nomeDe(ctx, id));
       const frequencia = descreverFrequencia({ frequencia: c.frequencia, vezes_semana: c.vezes, dias_semana: diasDaConfig(c) });
       const atual = habito.participantes.find((p) => p.usuario_id === id);
-      const agenda = [textoComecaEm(atual), frequencia, descreverHorarios({ horarios: c.horarios }), c.lembrete ? "lembrete ligado" : ""].filter(Boolean).join(" · ");
+      const meta = c.medida === "quantidade" ? descreverMeta({ medida: c.medida, meta_dia: c.meta, unidade: c.unidade }) : "";
+      const agenda = [textoComecaEm(atual), meta, frequencia, descreverHorarios({ horarios: c.horarios }), c.lembrete ? "lembrete ligado" : ""].filter(Boolean).join(" · ");
       return `
         <section class="cartao participante so-leitura" data-usuario="${id}">
           ${titulo ? `<h2>${escapar(titulo)}</h2>` : ""}
           ${c.detalhe ? `<p>${escapar(c.detalhe)}</p>` : ""}
           <p class="suave">${escapar(agenda)}</p>
-          <p class="suave dica">Só ${nome} muda a própria frequência, horário, lembrete, detalhe e data de início.</p>
+          <p class="suave dica">Só ${nome} muda a própria frequência, meta, horário, lembrete, detalhe e data de início.</p>
         </section>`;
     }
     const semanal = c.frequencia === "semana";
+    const quantidade = c.medida === "quantidade";
     return `
       <section class="cartao participante" data-usuario="${id}">
         ${titulo ? `<h2>${escapar(titulo)}</h2>` : ""}
+        <fieldset class="medida">
+          <legend>Como marcar</legend>
+          <div class="abas">
+            <button type="button" class="opcao-frequencia" data-medida="sim_nao" aria-pressed="${!quantidade}">Sim ou não</button>
+            <button type="button" class="opcao-frequencia" data-medida="quantidade" aria-pressed="${quantidade}">Quantidade</button>
+          </div>
+          ${quantidade ? `
+            <div class="linha-meta">
+              <label>Meta do dia
+                <input type="number" data-campo="meta" inputmode="numeric" min="1" max="${MAX_META}" step="1"
+                       placeholder="8" value="${escapar(c.meta)}">
+              </label>
+              <label>Unidade
+                <input data-campo="unidade" maxlength="20" list="unidades-sugeridas" autocomplete="off"
+                       placeholder="copos" value="${escapar(c.unidade)}">
+              </label>
+            </div>
+            <p class="suave dica">Na tela Hoje, cada toque soma 1. Conta como feito ao chegar na meta, e pode passar dela.</p>`
+          : `<p class="suave dica">Um toque marca como feito.</p>`}
+        </fieldset>
         <fieldset class="frequencia">
           <legend>Frequência</legend>
           <div class="abas">
@@ -202,6 +239,8 @@ export async function mostrar(raiz, ctx, habitoId) {
           ? "Escolha um horário para poder ligar o lembrete."
           : !podeTerLembrete(c)
             ? "Escolha dias preferidos para o lembrete saber quando tocar."
+            : quantidade
+              ? "O lembrete toca em cada horário enquanto a meta do dia não for batida, dizendo quanto falta."
             : semanal
               ? "O lembrete toca nos dias preferidos, só se a meta da semana ainda não foi batida."
               : horariosValidos(c).length > 1
@@ -256,6 +295,12 @@ export async function mostrar(raiz, ctx, habitoId) {
       if (lista === "preferidos") redesenharBloco(bloco);
       else dia.setAttribute("aria-pressed", String(c[lista].includes(n)));
     }
+    const medida = ev.target.closest("[data-medida]");
+    if (medida && medida.dataset.medida !== c.medida) {
+      c.medida = medida.dataset.medida;
+      const novo = redesenharBloco(bloco);
+      if (c.medida === "quantidade") novo.querySelector('[data-campo="meta"]')?.focus();
+    }
     const frequencia = ev.target.closest("[data-frequencia]");
     if (frequencia && frequencia.dataset.frequencia !== c.frequencia) {
       c.frequencia = frequencia.dataset.frequencia;
@@ -306,6 +351,11 @@ export async function mostrar(raiz, ctx, habitoId) {
     redesenharBloco(bloco);
   });
 
+  // Põe o foco no campo com problema.
+  function bloquear(id, campo) {
+    raiz.querySelector(`[data-usuario="${id}"] [data-campo="${campo}"]`)?.focus();
+  }
+
   function redesenharBloco(bloco) {
     const id = bloco.dataset.usuario;
     const titulo = bloco.querySelector("h2")?.textContent ?? null;
@@ -330,6 +380,18 @@ export async function mostrar(raiz, ctx, habitoId) {
         ids.length > 1 ? `Escolha pelo menos um dia para ${nomeDe(ctx, semDias) === "Você" ? "você" : nomeDe(ctx, semDias)}.` : "Escolha pelo menos um dia da semana.",
         "erro");
     }
+    const minhas = ids.filter((id) => !soLeitura(id) && config[id].medida === "quantidade");
+    const quem = (id) => (ids.length > 1 ? (nomeDe(ctx, id) === "Você" ? " (a sua)" : ` (de ${nomeDe(ctx, id)})`) : "");
+    const metaRuim = minhas.find((id) => !/^\d+$/.test(config[id].meta.trim()) || +config[id].meta < 1 || +config[id].meta > MAX_META);
+    if (metaRuim) {
+      bloquear(metaRuim, "meta");
+      return mensagem($("msg-habito"), `A meta do dia${quem(metaRuim)} precisa ser um número inteiro de 1 a ${MAX_META}.`, "erro");
+    }
+    const semUnidade = minhas.find((id) => !config[id].unidade.trim());
+    if (semUnidade) {
+      bloquear(semUnidade, "unidade");
+      return mensagem($("msg-habito"), `Diga a unidade da meta${quem(semUnidade)}: copos, páginas, minutos…`, "erro");
+    }
     const dataRuim = ids.find((id) => !soLeitura(id) && config[id].comeca_em && !/^\d{4}-\d{2}-\d{2}$/.test(config[id].comeca_em));
     if (dataRuim) return mensagem($("msg-habito"), "A data de início não é válida. Escolha outra (ou deixe em branco).", "erro");
     const participantes = ids.map((id) => {
@@ -343,6 +405,9 @@ export async function mostrar(raiz, ctx, habitoId) {
         lembrete: podeTerLembrete(c) && c.lembrete,
         detalhe: c.detalhe.trim() || null,
         comeca_em: c.comeca_em || null,
+        medida: c.medida,
+        meta_dia: c.medida === "quantidade" ? Number(c.meta) : null,
+        unidade: c.medida === "quantidade" ? c.unidade.trim() : null,
       };
     });
 

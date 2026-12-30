@@ -1,9 +1,11 @@
 // Partes usadas pelas telas Hoje e Hábitos: preparar os dados, marcar como
 // feito, mensagens de incentivo e o botão "Dar um incentivo".
-import { marcarFeito, desmarcarFeito, enviarAvisosAgora, carregarMeusIncentivos, darIncentivo } from "../supabase.js";
+import {
+  marcarFeito, desmarcarFeito, enviarAvisosAgora, carregarMeusIncentivos, darIncentivo, ajustarQuantidade,
+} from "../supabase.js";
 import {
   dataNoFuso, hojeNoFuso, vale, descreverFrequencia, descreverHorarios, ehSemanal, situacaoDaSemana,
-  inicioDoHabito, textoComecaEm,
+  inicioDoHabito, textoComecaEm, metaDoDia, descreverMeta,
 } from "../habitos-calculo.js";
 import { escapar, aviso, sortear } from "../util.js";
 
@@ -49,9 +51,24 @@ export function prepararHabito(habito, ctx) {
   };
 }
 
-/** Set de "id|usuario|data" para consultar rápido se foi feito. */
-export function indiceDeRegistros(registros) {
-  return new Set(registros.map((r) => `${r.habito_id}|${r.usuario_id}|${r.data}`));
+/**
+ * Set de "id|usuario|data" dos dias feitos, para consultar rápido. Num
+ * hábito de quantidade (Etapa 5.1), só entra o dia que chegou na meta.
+ * Cada dia guarda a meta que valia nele (r.meta): trocar de "Sim ou não"
+ * para quantidade, ou mudar a meta, não desfaz os dias antigos. Sem r.meta,
+ * vale a meta atual da pessoa (habitos).
+ */
+export function indiceDeRegistros(registros, habitos = []) {
+  const metas = new Map();
+  for (const h of habitos) for (const p of h.participantes) metas.set(`${h.id}|${p.usuario_id}`, metaDoDia(p));
+  return new Set(registros
+    .filter((r) => (r.quantidade ?? 1) >= (r.meta ?? metas.get(`${r.habito_id}|${r.usuario_id}`) ?? 1))
+    .map((r) => `${r.habito_id}|${r.usuario_id}|${r.data}`));
+}
+
+/** Map "id|usuario|data" -> quantidade do dia (hábitos de quantidade). */
+export function indiceDeQuantidades(registros) {
+  return new Map(registros.map((r) => [`${r.habito_id}|${r.usuario_id}|${r.data}`, r.quantidade ?? 1]));
 }
 export const chave = (habitoId, usuarioId, data) => `${habitoId}|${usuarioId}|${data}`;
 
@@ -78,9 +95,10 @@ export function pendenteHoje(p, datas) {
 /**
  * "Seg, Qua, Sex · 07:00" ou "3 vezes por semana · de preferência Seg, Qua · 07:00".
  * Antes do "Começa em": "começa em 05/01 · Seg, Qua, Sex · 07:00".
+ * Quantidade: "8 copos por dia · Todos os dias · 10:00 e 13:00".
  */
 export function resumoDaAgenda(p) {
-  return [textoComecaEm(p), descreverFrequencia(p), descreverHorarios(p)].filter(Boolean).join(" · ");
+  return [textoComecaEm(p), descreverMeta(p), descreverFrequencia(p), descreverHorarios(p)].filter(Boolean).join(" · ");
 }
 
 export function etiquetaTipo(habito) {
@@ -141,6 +159,68 @@ export async function alternarFeito({ ctx, habitoId, data, feitoAgora, aoMudar, 
   } finally {
     emAndamento.delete(trava);
   }
+}
+
+// ---- Somar e tirar (hábito de quantidade, Etapa 5.1) ----
+
+// Contagens com pedidos ainda a caminho, por "habito|usuario|data".
+const contagens = new Map();
+
+/**
+ * Soma (delta 1) ou tira (delta −1) no meu dia, que está em `atual`. A tela
+ * muda na hora: aoMudar(quantidade) atualiza os dados dela e redesenha. Os
+ * pedidos vão um de cada vez, na ordem dos toques, e no fim a tela fica com
+ * o que o servidor guardou (se algum falhar, volta).
+ * Ao chegar na meta: a mensagem de incentivo e, no hábito "Nosso", o aviso
+ * ao par (o banco o põe na fila; aqui só adiantamos o envio).
+ */
+export function ajustarContagem({ ctx, habito, data, delta, atual, aoMudar, osDoisFizeram = false, extra = false, mensagem = null }) {
+  const k = chave(habito.id, ctx.usuario.id, data);
+  const meta = metaDoDia(habito.meu);
+  const antes = atual;
+  const depois = Math.max(0, antes + delta);
+  if (depois === antes) return;
+
+  let c = contagens.get(k);
+  if (!c) {
+    c = { confirmado: antes, pendentes: 0, fila: Promise.resolve() };
+    contagens.set(k, c);
+  }
+  let mostrado = depois;
+  const aplicar = (q) => { mostrado = q; aoMudar(q); };
+  aplicar(depois);
+  const bateu = antes < meta && depois >= meta;
+  if (bateu) aviso(mensagem ?? mensagemDeIncentivo(ctx, { osDoisFizeram, extra }));
+
+  c.pendentes += 1;
+  c.fila = c.fila
+    .then(async () => {
+      c.confirmado = await ajustarQuantidade(habito.id, data, depois - antes);
+      if (bateu && habito.tipo === "compartilhado") enviarAvisosAgora();
+    })
+    .catch((e) => aviso(e.message, "erro"))
+    .finally(() => {
+      c.pendentes -= 1;
+      if (c.pendentes) return;
+      contagens.delete(k);
+      if (mostrado !== c.confirmado) aplicar(c.confirmado);
+    });
+}
+
+/**
+ * Copinhos que vão enchendo (unidade "copos"): um por copo da meta (até 12),
+ * cheios até a quantidade. novo: o último cheio enche com animação.
+ */
+export function copinhos(p, quantidade, { novo = false } = {}) {
+  const meta = p.meta_dia;
+  if (meta > 12) return "";
+  const cheios = Math.min(quantidade, meta);
+  const copos = Array.from({ length: meta }, (_, i) => {
+    const classes = ["copinho", i < cheios && "cheio", novo && i === cheios - 1 && "novo"].filter(Boolean).join(" ");
+    return `<svg class="${classes}" viewBox="0 0 20 24" aria-hidden="true"><path class="agua" d="M4.6 10h10.8l-1.1 10.5H5.7z"/><path class="borda" d="M3 3.5h14l-1.9 17.7a1 1 0 0 1-1 .8H5.9a1 1 0 0 1-1-.8z"/></svg>`;
+  }).join("");
+  const alem = quantidade > meta ? `<span class="copinhos-alem">+${quantidade - meta}</span>` : "";
+  return `<span class="copinhos" role="img" aria-label="${quantidade} de ${meta} copos">${copos}${alem}</span>`;
 }
 
 // ---- "Dar um incentivo" (seção 4.2): no máximo 1 por hábito por dia ----

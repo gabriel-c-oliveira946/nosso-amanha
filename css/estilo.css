@@ -733,3 +733,71 @@ textarea { resize: vertical; min-height: 6rem; line-height: 1.4; }
 @media (prefers-reduced-motion: reduce) {
   .mensagem-secreta.revelar, .festa span, .casal.andando { animation: none; }
 }
+
+/* ---- Hábito de quantidade (Etapa 5.1) ---- */
+/* Hoje: "+1" no lugar do ✓, "−" à direita e copinhos (ou barra) enchendo. */
+.marcar.somar { color: var(--cor-escura); font: inherit; font-weight: 700; font-size: 1rem; }
+.tirar {
+  flex: none;
+  width: 2.3rem;
+  height: 2.3rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--borda);
+  background: #fff;
+  color: var(--cor-escura);
+  font: inherit;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+.tirar:disabled { opacity: .35; cursor: default; }
+.tirar:active:not(:disabled) { transform: scale(.92); }
+.habito-hoje.quantidade .habito-texto { flex: 1; min-width: 0; }
+.habito-hoje.feito .habito-detalhe.contador { color: var(--ok); font-weight: 600; }
+
+.copinhos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .15rem; margin: .3rem 0 .15rem; }
+.copinho { width: 1.15rem; height: 1.4rem; overflow: visible; }
+.copinho .borda { fill: none; stroke: #5d9fd3; stroke-width: 1.6; stroke-linejoin: round; }
+.copinho .agua { fill: #9fd0f2; transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); }
+.copinho.cheio .agua { transform: scaleY(1); }
+.copinho.novo .agua { animation: encher-copo .5s ease-out; }
+@keyframes encher-copo { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .copinho.novo .agua { animation: none; } }
+.copinhos-alem { font-size: .8rem; font-weight: 700; color: #3f7fb3; margin-left: .2rem; }
+
+.barra-quantidade { display: block; height: .4rem; max-width: 12rem; margin: .35rem 0 .2rem; background: var(--cor-clara); border-radius: 1rem; overflow: hidden; }
+.barra-quantidade i { display: block; height: 100%; background: var(--cor); border-radius: 1rem; transition: width .3s ease; }
+.habito-hoje.feito .barra-quantidade i { background: var(--ok); }
+
+/* Detalhe: contador de hoje (grande) e de ontem (menor). */
+.marcar-hoje.contagem { text-align: left; }
+.contar-dia { display: flex; align-items: center; gap: .7rem; }
+.contar-rotulo { font-weight: 700; min-width: 3.4rem; }
+.contar-valor { flex: 1; text-align: center; font-size: 1.15rem; font-weight: 700; }
+.contar-dia.feito .contar-valor { color: var(--ok); }
+.somar-dia { margin: 0; width: auto; min-width: 4.6rem; min-height: 3rem; font-size: 1.15rem; }
+.contar-dia.ontem { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid var(--borda); }
+.contar-dia.ontem .contar-valor { font-size: 1rem; }
+.contar-dia.ontem .somar-dia { min-height: 2.5rem; font-size: 1rem; background: #fff; color: var(--cor-escura); border: 1.5px solid var(--cor); }
+.marcar-hoje.contagem .copinhos { justify-content: center; margin: .7rem 0 0; }
+.marcar-hoje.contagem .copinho { width: 1.5rem; height: 1.85rem; }
+.dia-cal.parcial { background: #e2f0e7; color: var(--ok); font-weight: 600; }
+.ponto.parcial { background: #e2f0e7; border: 1.5px solid #b9dcc6; }
+
+/* Formulário: "Como marcar" */
+.medida .abas { margin-bottom: .5rem; }
+.linha-meta { display: grid; grid-template-columns: 1fr 1.4fr; gap: .8rem; }
+.linha-meta label { margin-bottom: 0; }
+
+/* ---- Modelos prontos (Etapa 5.1) ---- */
+.lista-modelos { list-style: none; margin: 0; padding: 0; }
+.lista-modelos li + li { border-top: 1px solid var(--borda); }
+.modelo { display: flex; align-items: center; gap: .85rem; padding: .7rem 0; color: inherit; text-decoration: none; }
+.modelo-icone {
+  flex: none; width: 2.75rem; height: 2.75rem; border-radius: 50%;
+  display: grid; place-items: center; font-size: 1.35rem; background: var(--cor-clara);
+}
+.modelo.do-zero .modelo-icone { background: var(--fundo); border: 1.5px dashed var(--borda); }
+.modelo-texto { flex: 1; min-width: 0; }
+.modelo .seta { color: var(--suave); font-size: 1.5rem; line-height: 1; }

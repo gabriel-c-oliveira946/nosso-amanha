@@ -197,7 +197,7 @@ confere("hábito Nosso: só o meu bloco tem 'Começa em'; o da Ana mostra a data
   (await pagina.$$('[data-campo="comeca_em"]')).length === 1 &&
   (await linha(`.participante[data-usuario="${ANA}"]`)).includes("começa em 10/01"));
 
-await ir("#/habitos/novo");
+await ir("#/habitos/novo/zero");
 await pagina.type("#nome-habito", "Correr");
 await mudarData('[data-campo="comeca_em"]', "2027-02-01");
 await clicar("#salvar-habito");

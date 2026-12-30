@@ -174,6 +174,9 @@ await foto("hoje-vazio");
 // ---- criar "Só meu" ----
 await pagina.click('a[href="#/habitos/novo"]');
 await espera(500);
+// Etapa 5.1: primeiro aparecem os modelos prontos.
+await pagina.$eval('[data-modelo="zero"]', (e) => e.click());
+await espera(500);
 confere("formulário novo abre com 'Só meu' marcado e todos os dias", await pagina.$eval('input[value="individual"]', (e) => e.checked) && (await pagina.$$('.dia[aria-pressed="true"]')).length === 7);
 await pagina.$eval("#salvar-habito", (e) => e.click());
 await espera(200);
@@ -199,11 +202,11 @@ await espera(700);
 let [, corpo] = ultimoRpc() ?? [];
 confere("salvar_habito recebe nome, tipo e configuração (dias em ordem, 07:00, lembrete, detalhe, sem “Começa em”)",
   corpo?.p_habito === null && corpo.p_nome === "Academia" && corpo.p_tipo === "individual" && corpo.p_participantes.length === 1 &&
-  JSON.stringify(corpo.p_participantes[0]) === JSON.stringify({ usuario_id: EU, frequencia: "dias", vezes_semana: null, dias_semana: [...diasAcademia].sort((a, b) => a - b), horarios: ["07:00"], lembrete: true, detalhe: "Peito e costas", comeca_em: null }), corpo);
+  JSON.stringify(corpo.p_participantes[0]) === JSON.stringify({ usuario_id: EU, frequencia: "dias", vezes_semana: null, dias_semana: [...diasAcademia].sort((a, b) => a - b), horarios: ["07:00"], lembrete: true, detalhe: "Peito e costas", comeca_em: null, medida: "sim_nao", meta_dia: null, unidade: null }), corpo);
 confere("depois de criar, volta para a lista e mostra aviso", (await pagina.url()).endsWith("#/habitos") && (await aviso()).includes("criado"));
 
 // ---- criar "Nosso" ----
-await ir("#/habitos/novo");
+await ir("#/habitos/novo/zero");
 await pagina.type("#nome-habito", "Estudar");
 await pagina.click('label.opcao-tipo:nth-child(2)');
 await espera(150);

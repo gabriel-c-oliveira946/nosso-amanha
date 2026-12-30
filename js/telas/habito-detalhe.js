@@ -7,15 +7,20 @@
 // mais mostra como ficou a meta de cada semana.
 // No topo, o botão grande "Marcar como feito hoje" (Etapa 4.2): o lembrete
 // abre esta tela, e um toque basta para marcar.
+// Hábito de quantidade (Etapa 5.1): no topo, "−", "3 de 8 copos" e "+1" para
+// hoje (e uma linha menor para ontem). No calendário, o dia só fica feito na
+// meta; começado e sem a meta, fica "pela metade".
 import { carregarHabito, carregarRegistros, definirHabitoAtivo } from "../supabase.js";
 import {
   somarDias, primeiroDoMes, ultimoDoMes, somarMeses, diaDaSemana, vale,
   sequencia, resumoDoMes, podeMarcar, descreverFrequencia, descreverHorarios,
   ehSemanal, segundaDaSemana, situacaoDaSemana, ehDiaExtra, diaEMes,
+  ehQuantidade, metaDoDia, textoQuantidade, descreverMeta, ehDeCopos, textoFalta,
 } from "../habitos-calculo.js";
 import { escapar, comBotaoOcupado, aviso } from "../util.js";
 import {
   prepararHabito, alternarFeito, linkVoltar, pendenteHoje, carregarIncentivadosHoje, botaoIncentivo, ligarIncentivos,
+  ajustarContagem, copinhos,
 } from "./habitos-comum.js";
 
 // Quantos dias de histórico buscar (cobre sequências e meses anteriores).
@@ -29,6 +34,8 @@ export async function mostrar(raiz, ctx, habitoId) {
 
   let habito;
   let feitosPorPessoa;
+  let quantidadesPorPessoa; // usuario -> Map(data -> quantidade)
+  let metasPorPessoa; // usuario -> Map(data -> meta que valia no dia)
   let incentivados = new Set();
   try {
     const bruto = await carregarHabito(habitoId);
@@ -48,7 +55,19 @@ export async function mostrar(raiz, ctx, habitoId) {
     ]);
     incentivados = jaIncentivados;
     feitosPorPessoa = new Map(habito.participantes.map((p) => [p.usuario_id, new Set()]));
-    for (const r of registros) feitosPorPessoa.get(r.usuario_id)?.add(r.data);
+    quantidadesPorPessoa = new Map(habito.participantes.map((p) => [p.usuario_id, new Map()]));
+    metasPorPessoa = new Map(habito.participantes.map((p) => [p.usuario_id, new Map()]));
+    const metas = new Map(habito.participantes.map((p) => [p.usuario_id, metaDoDia(p)]));
+    for (const r of registros) {
+      const q = r.quantidade ?? 1;
+      // A meta que valia no dia (trocar de "Sim ou não" para quantidade, ou
+      // mudar a meta, não desfaz os dias antigos).
+      const meta = r.meta ?? metas.get(r.usuario_id) ?? 1;
+      quantidadesPorPessoa.get(r.usuario_id)?.set(r.data, q);
+      metasPorPessoa.get(r.usuario_id)?.set(r.data, meta);
+      // Na quantidade, o dia só conta como feito ao chegar na meta.
+      if (q >= meta) feitosPorPessoa.get(r.usuario_id)?.add(r.data);
+    }
   } catch (e) {
     raiz.innerHTML = `${linkVoltar("#/habitos", "Hábitos")}<p class="msg erro">${escapar(e.message)}</p>`;
     return;
@@ -59,6 +78,8 @@ export async function mostrar(raiz, ctx, habitoId) {
   const mesAtual = primeiroDoMes(referencia);
   const primeiroMes = primeiroDoMes(habito.participantes.map((p) => p.entrada).sort()[0]);
   let mes = mesAtual;
+  // O último dia em que tocou "+1" (quantidade): o copinho enche com animação.
+  let ultimoToque = null;
 
   // Hábito do par (dele ou "Nosso") ainda por fazer hoje: incentivo no topo.
   const doPar = habito.ativo && ctx.parceiro
@@ -104,11 +125,45 @@ export async function mostrar(raiz, ctx, habitoId) {
     ligarIncentivos($("incentivo"), { incentivados, acharHabito: () => habito, acharPessoa: () => para });
   }
 
+  // Hábito de quantidade: contador de hoje e, menor, o de ontem.
+  function contadorDoDia(eu, dia, rotulo) {
+    const q = quantidadesPorPessoa.get(eu.usuario_id).get(dia) ?? 0;
+    const feito = feitosPorPessoa.get(eu.usuario_id).has(dia);
+    return `
+      <div class="contar-dia${feito ? " feito" : ""}${dia === eu.hoje ? "" : " ontem"}">
+        <span class="contar-rotulo">${rotulo}</span>
+        <button type="button" class="tirar" data-tirar-dia="${dia}" aria-label="Tirar 1 de ${rotulo.toLowerCase()}" ${q ? "" : "disabled"}>−</button>
+        <output class="contar-valor" aria-live="polite">${escapar(textoQuantidade(eu, q))}${feito ? "&nbsp;✓" : ""}</output>
+        <button type="button" class="botao somar-dia" data-somar-dia="${dia}" aria-label="Somar 1 em ${rotulo.toLowerCase()}">+1</button>
+      </div>`;
+  }
+
+  function desenharContagem(caixa, eu) {
+    const feitos = feitosPorPessoa.get(eu.usuario_id);
+    const q = quantidadesPorPessoa.get(eu.usuario_id).get(eu.hoje) ?? 0;
+    const feito = feitos.has(eu.hoje);
+    const semana = ehSemanal(eu) ? situacaoDaSemana(eu, feitos, eu.hoje) : null;
+    const ontem = somarDias(eu.hoje, -1);
+    const dica = [
+      feito ? "Meta de hoje batida! Se fizer mais, pode continuar somando. ✨" : textoFalta(eu, q) + ".",
+      semana ? (semana.batida ? "A meta da semana já foi feita." : `Esta semana: ${semana.feitas} de ${semana.meta}.`)
+        : !vale(eu, eu.hoje) ? "Hoje não é dia deste hábito: conta como dia extra." : "",
+    ].filter(Boolean).join(" ");
+    caixa.classList.toggle("feito", feito);
+    caixa.classList.add("contagem");
+    caixa.innerHTML = `
+      ${contadorDoDia(eu, eu.hoje, "Hoje")}
+      ${ehDeCopos(eu) ? copinhos(eu, q, { novo: ultimoToque === eu.hoje }) : ""}
+      <p class="suave dica">${escapar(dica)}</p>
+      ${ontem >= eu.inicio ? contadorDoDia(eu, ontem, "Ontem") : ""}`;
+  }
+
   // Cartão "Marcar como feito hoje": o mesmo que tocar em hoje no calendário.
   function desenharMarcarHoje() {
     const caixa = $("marcar-hoje");
     if (!caixa) return;
     const eu = habito.meu;
+    if (ehQuantidade(eu)) return desenharContagem(caixa, eu);
     const feitos = feitosPorPessoa.get(eu.usuario_id);
     const feito = feitos.has(eu.hoje);
     const semana = ehSemanal(eu) ? situacaoDaSemana(eu, feitos, eu.hoje) : null;
@@ -139,7 +194,7 @@ export async function mostrar(raiz, ctx, habitoId) {
     const seq = sequencia(p, feitos, p.hoje);
     const resumo = resumoDoMes(p, feitos, mes, p.hoje);
     const ehMesAtual = mes === primeiroDoMes(p.hoje);
-    const agenda = [descreverFrequencia(p), descreverHorarios(p), p.lembrete ? "lembrete ligado" : ""]
+    const agenda = [descreverMeta(p), descreverFrequencia(p), descreverHorarios(p), p.lembrete ? "lembrete ligado" : ""]
       .filter(Boolean).join(" · ");
     const unidadeSeq = semanal ? (seq === 1 ? "semana seguida" : "semanas seguidas") : (seq === 1 ? "dia seguido" : "dias seguidos");
     const conta = resumo.valiam ? ` (${resumo.feitos} de ${resumo.valiam}${semanal ? (resumo.valiam === 1 ? " semana" : " semanas") : ""})` : "";
@@ -164,11 +219,14 @@ export async function mostrar(raiz, ctx, habitoId) {
         <p class="legenda" aria-hidden="true">
           <span><i class="ponto feito"></i> feito</span>
           <span><i class="ponto extra"></i> ${semanal ? "além da meta" : "dia extra"}</span>
+          ${ehQuantidade(p) ? `<span><i class="ponto parcial"></i> sem a meta do dia</span>` : ""}
           ${semanal
             ? `${p.dias_semana.length ? `<span><i class="ponto preferido"></i> dia preferido</span>` : ""}<span>✓ meta da semana</span>`
             : `<span><i class="ponto valia"></i> dia do hábito</span>`}
         </p>
-        ${p.souEu && habito.ativo ? `<p class="suave dica">${semanal
+        ${p.souEu && habito.ativo && ehQuantidade(p) ? `<p class="suave dica">Some e tire lá em cima, em hoje e ontem.
+          O dia só conta como feito ao chegar em ${escapar(`${p.meta_dia} ${p.unidade}`)}.</p>` : ""}
+        ${p.souEu && habito.ativo && !ehQuantidade(p) ? `<p class="suave dica">${semanal
           ? "Toque em hoje ou ontem para marcar ou desmarcar. Qualquer dia da semana conta."
           : "Toque em hoje ou ontem para marcar ou desmarcar, mesmo fora dos dias do hábito."}</p>` : ""}
       </section>`;
@@ -182,6 +240,8 @@ export async function mostrar(raiz, ctx, habitoId) {
     const antesDoInicio = dia < p.inicio;
     const extra = feito && ehDiaExtra(p, dia, feitos);
     const classes = ["dia-cal"];
+    const q = ehQuantidade(p) ? quantidadesPorPessoa.get(p.usuario_id).get(dia) ?? 0 : 0;
+    if (q && !feito) classes.push("parcial");
     let estado;
     if (semanal) {
       // Qualquer dia conta: não há "faltou" por dia, só a meta da semana.
@@ -198,13 +258,19 @@ export async function mostrar(raiz, ctx, habitoId) {
     }
     if (futuro) classes.push("futuro");
     if (dia === p.hoje) classes.push("hoje");
+    // A quantidade do dia, pela meta daquele dia. Um dia feito com outra meta
+    // (ex.: um "sim" de antes de virar quantidade) fica só como "feito".
+    const metaDoDiaMarcado = metasPorPessoa.get(p.usuario_id).get(dia) ?? p.meta_dia;
+    const conta = q && (!feito || metaDoDiaMarcado === p.meta_dia) ? textoQuantidade({ ...p, meta_dia: metaDoDiaMarcado }, q) : "";
+    if (conta) estado = [estado === "não marcado" ? "" : estado, conta].filter(Boolean).join(", ");
     const rotulo = `${num} de ${MESES[+dia.slice(5, 7) - 1]}${estado ? ", " + estado : ""}`;
     // Marcar: só eu, só hoje e ontem, com o hábito ativo e a partir do dia em
     // que entrei nele. Fora dos dias escolhidos (ou além da meta) vira extra.
-    if (p.souEu && habito.ativo && !antesDoInicio && podeMarcar(dia, p.hoje)) {
+    // Na quantidade, soma-se no topo (o toque no dia não teria como somar).
+    if (p.souEu && habito.ativo && !antesDoInicio && podeMarcar(dia, p.hoje) && !ehQuantidade(p)) {
       return `<button class="${classes.join(" ")} tocavel" data-dia="${dia}" aria-pressed="${feito}" aria-label="${rotulo}">${num}</button>`;
     }
-    return `<span class="${classes.join(" ")}" aria-label="${rotulo}">${num}</span>`;
+    return `<span class="${classes.join(" ")}" aria-label="${rotulo}"${conta ? ` title="${escapar(conta)}"` : ""}>${num}</span>`;
   }
 
   /** Coluna da semana (modo semanal): ✓ se bateu a meta, senão "feitas/meta". */
@@ -244,7 +310,41 @@ export async function mostrar(raiz, ctx, habitoId) {
   });
   $("marcar-hoje")?.addEventListener("click", (ev) => {
     if (ev.target.closest("#botao-marcar-hoje")) alternarDia(habito.meu.hoje);
+    const somar = ev.target.closest("[data-somar-dia]");
+    const tirar = ev.target.closest("[data-tirar-dia]");
+    if (somar) contarDia(somar.dataset.somarDia, 1);
+    if (tirar) contarDia(tirar.dataset.tirarDia, -1);
   });
+
+  function contarDia(data, delta) {
+    const eu = habito.meu;
+    const feitos = feitosPorPessoa.get(eu.usuario_id);
+    const qs = quantidadesPorPessoa.get(eu.usuario_id);
+    const outros = habito.participantes.filter((p) => !p.souEu && vale(p, data));
+    const semana = ehSemanal(eu) ? situacaoDaSemana(eu, feitos, data) : null;
+    const jaFeito = feitos.has(data);
+    ultimoToque = delta > 0 ? data : null;
+    ajustarContagem({
+      ctx,
+      habito,
+      data,
+      delta,
+      atual: qs.get(data) ?? 0,
+      osDoisFizeram: data === eu.hoje && outros.length > 0
+        && outros.every((p) => feitosPorPessoa.get(p.usuario_id).has(data)),
+      extra: semana ? semana.batida : !vale(eu, data),
+      mensagem: !jaFeito && semana && !semana.batida && semana.feitas + 1 >= semana.meta ? "Meta da semana batida! 🎉" : null,
+      aoMudar: (q) => {
+        if (q > 0) qs.set(data, q); else qs.delete(data);
+        metasPorPessoa.get(eu.usuario_id).set(data, eu.meta_dia);
+        if (q >= eu.meta_dia) feitos.add(data); else feitos.delete(data);
+        desenhar();
+        const igual = $("marcar-hoje").querySelector(`[data-${delta > 0 ? "somar" : "tirar"}-dia="${data}"]`);
+        if (igual && !igual.disabled) igual.focus({ preventScroll: true });
+        else $("marcar-hoje").querySelector(`[data-somar-dia="${data}"]`)?.focus({ preventScroll: true });
+      },
+    });
+  }
 
   function alternarDia(data) {
     const feitos = feitosPorPessoa.get(ctx.usuario.id);
