@@ -141,13 +141,20 @@ confere("salvarMarco (update valor, mensagem; .select('id'))", await postgrest(A
 confere("Gabriel não edita o marco da Ana (0 linhas)", await postgrest(G, { tabela: "marcos", metodo: "update", corpo: { valor: 17000, mensagem: "x" }, id: idMarco, retorno: "id" }), (r) => r.length === 0);
 confere("o depósito que bate o marco (o gatilho avisa sem erro de permissão)", await postgrest(G, { tabela: "depositos", metodo: "insert", corpo: { ...dep, valor: 17000 } }));
 confere("…e o marco atingido não muda mais (0 linhas)", await postgrest(A, { tabela: "marcos", metodo: "update", corpo: { valor: 16000, mensagem: "outra" }, id: idMarco, retorno: "id" }), (r) => r.length === 0);
-confere("Gabriel não apaga o marco atingido da Ana (0 linhas)", await postgrest(G, { tabela: "marcos", metodo: "delete", id: idMarco, retorno: "id" }), (r) => r.length === 0);
-confere("apagarMarco (delete; .select('id')) de um marco atingido, por quem escreveu", await postgrest(A, { tabela: "marcos", metodo: "delete", id: idMarco, retorno: "id" }), (r) => r.length === 1);
-confere("apagarMarco (delete; .select('id')) de um marco ainda não atingido", await (async () => {
+const recusado = (nome, r, trecho) => {
+  const passou = typeof r === "string" && r.includes(trecho);
+  if (!passou) falhas++;
+  console.log((passou ? "ok   " : "FALHA") + " " + nome + (passou ? "" : "  -> " + JSON.stringify(r)));
+};
+recusado("DELETE direto na tabela marcos é negado (só pela função)", await postgrest(A, { tabela: "marcos", metodo: "delete", id: idMarco, retorno: "id" }), "permission denied");
+recusado("Gabriel não apaga o marco atingido da Ana (rpc apagar_marco)", await como(G, "select public.apagar_marco($1)", [idMarco]), "marco_de_outra_pessoa");
+confere("apagarMarco (rpc apagar_marco) de um marco atingido, por quem escreveu", await como(A, "select public.apagar_marco($1)", [idMarco]));
+confere("apagarMarco (rpc apagar_marco) de um marco ainda não atingido", await (async () => {
   await postgrest(G, { tabela: "marcos", metodo: "insert", corpo: { ...marco, valor: 25000 }, retorno: "1" });
   const id = (await como(G, "select id from public.ver_marcos($1) where valor = 25000", [cx]))[0]?.id;
-  return postgrest(G, { tabela: "marcos", metodo: "delete", id, retorno: "id" });
-})(), (r) => r.length === 1);
+  await como(G, "select public.apagar_marco($1)", [id]);
+  return como(G, "select id from public.ver_marcos($1) where valor = 25000", [cx]);
+})(), (r) => r.length === 0);
 
 // ---- etapas anteriores, mesmas regras ----
 const insc = { endpoint: "https://push.exemplo/1", p256dh: "p", auth: "a", aparelho: "Android", ultimo_erro: null };

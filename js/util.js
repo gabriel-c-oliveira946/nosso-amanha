@@ -96,3 +96,38 @@ export function aviso(texto, tipo = "") {
 export function sortear(lista) {
   return lista[Math.floor(Math.random() * lista.length)];
 }
+
+/**
+ * Janela de confirmação do próprio app (no lugar do confirm() do navegador),
+ * no estilo da janela do marco: título, texto opcional, "Cancelar" e o botão
+ * da ação. perigo: o botão fica vermelho (apagar algo) e o foco começa em
+ * "Cancelar". Devolve uma Promise: true se confirmou, false se cancelou
+ * (também com Esc ou o botão Voltar do Android).
+ */
+export function confirmar({ titulo, texto = "", botao = "Confirmar", perigo = false }) {
+  document.getElementById("dialogo-confirmar")?.remove();
+  const dialogo = document.createElement("dialog");
+  dialogo.id = "dialogo-confirmar";
+  dialogo.className = "dialogo dialogo-confirmar";
+  dialogo.setAttribute("aria-labelledby", "confirmar-titulo");
+  dialogo.innerHTML = `
+    <h2 id="confirmar-titulo">${escapar(titulo)}</h2>
+    ${texto ? `<p class="confirmar-texto">${escapar(texto)}</p>` : ""}
+    <div class="linha-botoes">
+      <button type="button" class="botao secundario" id="confirmar-cancelar">Cancelar</button>
+      <button type="button" class="botao${perigo ? " perigo" : ""}" id="confirmar-ok">${escapar(botao)}</button>
+    </div>`;
+  document.body.append(dialogo);
+  return new Promise((resolver) => {
+    const fechar = (resposta) => {
+      if (dialogo.open) dialogo.close();
+      dialogo.remove();
+      resolver(resposta);
+    };
+    dialogo.querySelector("#confirmar-ok").onclick = () => fechar(true);
+    dialogo.querySelector("#confirmar-cancelar").onclick = () => fechar(false);
+    dialogo.addEventListener("cancel", (ev) => { ev.preventDefault(); fechar(false); });
+    dialogo.showModal();
+    dialogo.querySelector(perigo ? "#confirmar-cancelar" : "#confirmar-ok").focus();
+  });
+}

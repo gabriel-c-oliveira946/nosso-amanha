@@ -8,6 +8,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
+import { proibirJanelasNativas, responderJanelas } from "./_janela.mjs";
 
 const RAIZ = process.argv[2] ?? fileURLToPath(new URL("..", import.meta.url));
 const SAIDA = process.argv[3] ?? fileURLToPath(new URL("fotos/navegador-etapa3", import.meta.url));
@@ -131,7 +132,8 @@ await pagina.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobi
 const erros = [];
 pagina.on("pageerror", (e) => erros.push("pageerror: " + e.message));
 pagina.on("console", (m) => { if (m.type() === "error" && !m.text().includes("status of 409") && !m.text().includes("status of 500")) erros.push("console: " + m.text()); });
-pagina.on("dialog", (d) => d.accept());
+proibirJanelasNativas(pagina, erros);
+await responderJanelas(pagina, estado);
 await pagina.setRequestInterception(true);
 pagina.on("request", (req) => {
   const url = req.url();

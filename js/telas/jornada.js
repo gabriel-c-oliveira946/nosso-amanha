@@ -14,7 +14,7 @@ import {
   LARGURA, ALTURA, CAMINHO_SVG, pontoNaJornada, escalaDaJornada, fracaoDe, fracoesDosMarcos,
   marcosNovos, reaisCurto, agruparFases, proximaFase,
 } from "../jornada-calculo.js";
-import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
+import { escapar, mensagem, comBotaoOcupado, aviso, confirmar } from "../util.js";
 import { nomeDe } from "./habitos-comum.js";
 
 const dataNoFuso = (instante, fuso) => new Date(instante).toLocaleDateString("pt-BR", { timeZone: fuso });
@@ -151,16 +151,19 @@ export function ligarJornada(cartao, ctx, { caixinha, marcos, total, aoMudar }) 
   });
 
   // Editar e apagar: botões de cada mensagem minha na fase aberta.
-  $("fase-aberta").addEventListener("click", (ev) => {
+  $("fase-aberta").addEventListener("click", async (ev) => {
     const editar = ev.target.closest("[data-editar]");
     if (editar) return abrirForm(marcos.find((m) => m.id === editar.dataset.editar));
     const apagar = ev.target.closest("[data-apagar]");
     if (!apagar) return;
     const m = marcos.find((x) => x.id === apagar.dataset.apagar);
-    const pergunta = m.atingido_em
-      ? `Apagar o marco de ${formatarReais(m.valor)}? A sua mensagem some para ${nomeDoPar(ctx)} também.`
-      : `Apagar o marco de ${formatarReais(m.valor)} e a sua mensagem?`;
-    if (!confirm(pergunta)) return;
+    const par = ctx.parceiro ? nomeDe(ctx, ctx.parceiro.id) : "seu par";
+    if (!(await confirmar({
+      titulo: `Apagar o marco de ${formatarReais(m.valor)}?`,
+      texto: m.atingido_em ? `A sua mensagem some para ${par} também.` : "A sua mensagem secreta vai junto.",
+      botao: "Apagar",
+      perigo: true,
+    }))) return;
     comBotaoOcupado(apagar, "Apagando…", async () => {
       try {
         await apagarMarco(m.id);

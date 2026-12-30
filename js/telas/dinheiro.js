@@ -10,7 +10,7 @@ import {
   formatarReais, formatarNumero, lerReais, lerPorcentagem, reais, centavos,
   promessaCentavos, totaisPorCategoria, nomeDoMes,
 } from "../dinheiro-calculo.js";
-import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
+import { escapar, mensagem, comBotaoOcupado, aviso, confirmar } from "../util.js";
 import { carregarFinancas, cartaoPossoGastar, abrirDialogoGasto, abrirDialogoEntrada } from "./dinheiro-comum.js";
 import { mostrarCaixinha } from "./caixinha.js";
 import { metaDoMes } from "../caixinha-calculo.js";
@@ -416,7 +416,7 @@ function ligarFixos(raiz, lista, recarregar) {
         aviso(ativo ? `“${nome}” pausado: não entra na conta deste mês` : `“${nome}” ativo de novo`);
       }
       if (b.dataset.acao === "apagar") {
-        if (!confirm(`Apagar o gasto fixo “${nome}”?`)) return;
+        if (!(await confirmar({ titulo: `Apagar o gasto fixo “${nome}”?`, botao: "Apagar", perigo: true }))) return;
         await apagarFixo(id);
         aviso("Gasto fixo apagado");
       }

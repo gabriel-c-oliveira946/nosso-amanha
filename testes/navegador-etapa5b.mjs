@@ -11,6 +11,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
+import { proibirJanelasNativas, responderJanelas } from "./_janela.mjs";
 
 const RAIZ = process.argv[2] ?? fileURLToPath(new URL("..", import.meta.url));
 const SAIDA = process.argv[3] ?? fileURLToPath(new URL("fotos/navegador-etapa5b", import.meta.url));
@@ -114,15 +115,24 @@ function responder(url, metodo, corpo, aceita, prefer) {
     return estado.marcos.filter((m) => m.caixinha_id === c.p_caixinha).sort((a, b) => a.valor - b.valor)
       .map(({ caixinha_id, ...m }) => ({ ...m, mensagem: m.escrito_por === EU || m.atingido_em ? m.mensagem : null }));
   }
+  if (rota === "/rest/v1/rpc/apagar_marco") {
+    // Como a função do banco: só quem escreveu apaga (atingido ou não), e o motivo vem no erro.
+    if (estado.erroApagar) return { __status: 500, message: estado.erroApagar };
+    const m = estado.marcos.find((x) => x.id === c.p_marco);
+    if (!m) return { __status: 400, code: "P0001", message: "marco_nao_encontrado" };
+    if (m.escrito_por !== EU) return { __status: 400, code: "P0001", message: "marco_de_outra_pessoa" };
+    estado.marcos = estado.marcos.filter((x) => x !== m);
+    return null;
+  }
   if (rota === "/rest/v1/marcos") {
+    if (metodo === "DELETE") return { __status: 403, message: "permission denied for table marcos" };
     if (metodo === "GET") return { __status: 403, message: "permission denied for table marcos" };
     if (metodo === "POST") { estado.marcos.push({ id: "mk" + seq++, escrito_por: EU, atingido_em: null, criado_em: CRIADO, ...c }); return null; }
     const id = eq(u, "id");
     // Como o banco: editar só o meu e não atingido; apagar o meu, atingido ou não.
-    const m = estado.marcos.find((x) => x.id === id && x.escrito_por === EU && (metodo === "DELETE" || !x.atingido_em));
+    const m = estado.marcos.find((x) => x.id === id && x.escrito_por === EU && !x.atingido_em);
     if (!m) return [];
     if (metodo === "PATCH") Object.assign(m, c);
-    if (metodo === "DELETE") estado.marcos = estado.marcos.filter((x) => x !== m);
     return [{ id }];
   }
   if (rota === "/rest/v1/rpc/salvar_caixinha") {
@@ -177,10 +187,8 @@ await pagina.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobi
 const erros = [];
 pagina.on("pageerror", (e) => erros.push("pageerror: " + e.message));
 pagina.on("console", (m) => { if (m.type() === "error") erros.push("console: " + m.text()); });
-pagina.on("dialog", (d) => {
-  estado.confirmacoes.push(d.message());
-  if (estado.recusar) { estado.recusar = false; d.dismiss(); } else d.accept();
-});
+proibirJanelasNativas(pagina, erros);
+await responderJanelas(pagina, estado);
 await pagina.setRequestInterception(true);
 pagina.on("request", (req) => {
   const url = req.url();
@@ -333,10 +341,34 @@ await fotoDe("#jornada", "marco-criado");
 // ======== Apagar o meu marco ========
 const selNovo = sel(novo.id);
 await clicar(selNovo);
+// A janela do próprio app (não a do navegador): título, texto, "Cancelar" e "Apagar" em vermelho.
+estado.manual = true;
+await clicar(".apagar-marco");
+await espera(300);
+const janela = await pagina.$eval("#dialogo-confirmar", (d) => ({
+  aberta: d.open, titulo: d.querySelector("h2").textContent, texto: d.querySelector(".confirmar-texto")?.textContent,
+  botoes: [...d.querySelectorAll("button")].map((b) => b.textContent),
+  vermelho: getComputedStyle(d.querySelector("#confirmar-ok")).backgroundColor,
+  foco: document.activeElement?.id,
+})).catch(() => null);
+confere("Apagar abre a janela do app: título, texto, 'Cancelar' e 'Apagar' em vermelho (foco em Cancelar)",
+  janela?.aberta && janela.titulo === "Apagar o marco de R$ 25.000,00?" && janela.texto === "A sua mensagem secreta vai junto." &&
+  JSON.stringify(janela.botoes) === '["Cancelar","Apagar"]' && janela.vermelho === "rgb(179, 38, 30)" && janela.foco === "confirmar-cancelar", janela);
+await pagina.screenshot({ path: `${SAIDA}/${String(++n).padStart(2, "0")}-janela-apagar.png` }); // a janela fica fixa no meio da tela
+await clicar("#confirmar-cancelar");
+await espera(300);
+confere("Cancelar fecha a janela e não apaga", !(await pagina.$("#dialogo-confirmar")) && !ultimo("/rest/v1/rpc/apagar_marco") && !!(await pagina.$(selNovo)));
+await clicar(".apagar-marco");
+await espera(300);
+await pagina.keyboard.press("Escape");
+await espera(300);
+confere("Esc também cancela", !(await pagina.$("#dialogo-confirmar")) && !ultimo("/rest/v1/rpc/apagar_marco") && !!(await pagina.$(selNovo)));
+estado.manual = false;
 await clicar(".apagar-marco");
 await espera(900);
-confere("Apagar (com confirmação) manda o DELETE", estado.confirmacoes.at(-1) === "Apagar o marco de R$ 25.000,00 e a sua mensagem?" &&
-  ultimo("/rest/v1/marcos", "DELETE")?.busca.includes(`id=eq.${novo.id}`) && !(await pagina.$(selNovo)));
+confere("Apagar (com a janela do app) chama apagar_marco", estado.confirmacoes.at(-1)?.titulo === "Apagar o marco de R$ 25.000,00?" &&
+  estado.confirmacoes.at(-1).texto === "A sua mensagem secreta vai junto." && estado.confirmacoes.at(-1).perigo &&
+  ultimo("/rest/v1/rpc/apagar_marco")?.corpo.p_marco === novo.id && !(await pagina.$(selNovo)));
 
 // ======== Não mostra a comemoração de novo ========
 await recarregarCaixinha();
@@ -355,11 +387,11 @@ await teclar(["3", "2", "3", "0", "00"]);
 estado.recusar = true;
 await salvarDialogo();
 confere("R$ 3.230 é mais que o dobro da meta mensal (R$ 1.250): pede 'Confirma guardar R$ 3.230,00?'",
-  estado.confirmacoes.at(-1) === "Confirma guardar R$ 3.230,00?", estado.confirmacoes.at(-1));
+  estado.confirmacoes.at(-1)?.titulo === "Confirma guardar R$ 3.230,00?" && estado.confirmacoes.at(-1).botao === "Guardar" && !estado.confirmacoes.at(-1).perigo, estado.confirmacoes.at(-1));
 confere("…Cancelar não guarda e deixa o diálogo aberto para corrigir",
   quantos("/rest/v1/depositos", "POST") === depositosAntes && !!(await pagina.$("#dialogo-caixinha[open]")));
 await salvarDialogo();
-confere("…confirmando, guarda", quantos("/rest/v1/depositos", "POST") === depositosAntes + 1 && estado.confirmacoes.at(-1) === "Confirma guardar R$ 3.230,00?");
+confere("…confirmando, guarda", quantos("/rest/v1/depositos", "POST") === depositosAntes + 1 && estado.confirmacoes.at(-1)?.titulo === "Confirma guardar R$ 3.230,00?");
 await espera(400);
 d = await dialogoMarco();
 confere("o depósito que chega aos R$ 15.000 mostra a comemoração com a mensagem da Ana, agora liberada",
@@ -411,7 +443,7 @@ await teclar(["0"]); // 2.500 vira 25.000: um zero a mais
 estado.recusar = true;
 await salvarDialogo();
 confere("editar o valor para R$ 25.000 pede 'Confirma guardar R$ 25.000,00?' e, cancelando, não muda",
-  estado.confirmacoes.at(-1) === "Confirma guardar R$ 25.000,00?" && meuDeposito.valor === 2500, estado.confirmacoes.at(-1));
+  estado.confirmacoes.at(-1)?.titulo === "Confirma guardar R$ 25.000,00?" && meuDeposito.valor === 2500, estado.confirmacoes.at(-1));
 await clicar("#cancelar-movimento");
 
 // ======== Apagar o meu marco já atingido ========
@@ -425,11 +457,30 @@ await clicar(selMk3);
 bloco = await doBloco("fase-aberta");
 confere("tocar no meu marco atingido: a mensagem, Apagar, mas sem Editar",
   bloco.includes("Sua mensagem para Ana:") && !!(await pagina.$(".apagar-marco")) && !(await pagina.$(".editar-marco")), bloco);
+// Se o banco não apagar, aparece o erro de verdade (não "já foi apagado").
+const errosAntesDasFalhas = erros.length;
+estado.erroApagar = "canceling statement due to lock timeout";
 await clicar(".apagar-marco");
 await espera(900);
-confere("apagar o marco atingido avisa que a mensagem some para a Ana também e manda o DELETE",
-  estado.confirmacoes.at(-1) === "Apagar o marco de R$ 21.000,00? A sua mensagem some para Ana também." &&
-  ultimo("/rest/v1/marcos", "DELETE")?.busca.includes("id=eq.mk3") && !(await pagina.$(selMk3)), estado.confirmacoes.at(-1));
+confere("erro do banco ao apagar: mostra o erro real e o marco continua lá",
+  (await pagina.$eval("#msg-fase", (e) => e.textContent).catch(() => "")) === "canceling statement due to lock timeout" && !!(await pagina.$(selMk3)));
+estado.erroApagar = null;
+// Apagado em outro aparelho: o banco diz que não achou, e o app explica.
+const mk3 = estado.marcos.find((m) => m.id === "mk3");
+estado.marcos = estado.marcos.filter((m) => m !== mk3);
+await clicar(".apagar-marco");
+await espera(900);
+confere("marco que já não existe: 'Não achamos esse marco…'",
+  (await pagina.$eval("#msg-fase", (e) => e.textContent).catch(() => "")) === "Não achamos esse marco. Talvez já tenha sido apagado: atualize a tela.");
+estado.marcos.push(mk3);
+// As duas respostas de erro simuladas (500 e 400) aparecem no console como "Failed to load resource": esperadas.
+erros.splice(errosAntesDasFalhas, erros.length - errosAntesDasFalhas,
+  ...erros.slice(errosAntesDasFalhas).filter((e) => !e.includes("Failed to load resource")));
+await clicar(".apagar-marco");
+await espera(900);
+confere("apagar o marco atingido avisa que a mensagem some para a Ana também e chama apagar_marco",
+  estado.confirmacoes.at(-1)?.titulo === "Apagar o marco de R$ 21.000,00?" && estado.confirmacoes.at(-1).texto === "A sua mensagem some para Ana também." &&
+  ultimo("/rest/v1/rpc/apagar_marco")?.corpo.p_marco === "mk3" && !(await pagina.$(selMk3)), estado.confirmacoes.at(-1));
 
 // ======== Marcos do mesmo valor: uma fase só, com as duas mensagens ========
 estado.marcos = [

@@ -17,7 +17,7 @@ import {
   saldo, saldoPorPessoa, metaDoMes, progresso, historico, compararPromessas, sugerirDivisao,
   guardadoNoMes, inicioDoHistorico, valorAlto,
 } from "../caixinha-calculo.js";
-import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
+import { escapar, mensagem, comBotaoOcupado, aviso, confirmar } from "../util.js";
 import { nomeDe } from "./habitos-comum.js";
 import {
   blocoJornada, ligarJornada, prepararMarcos, comemorarMarcosNovos, textoProximoMarco, mensagemNovaDoPar,
@@ -464,20 +464,28 @@ export function abrirDialogoMovimento(ctx, { modo, caixinha, movimento = null, t
   });
 
   // Valor acima do dobro da meta mensal: confirma (pode ser um zero a mais).
-  const confirmaValorAlto = (v) => !valorAlto(v, metaMes) || confirm(`Confirma guardar ${formatarReais(v)}?`);
+  const confirmaValorAlto = async (v, botao = "Guardar") => !valorAlto(v, metaMes) || confirmar({
+    titulo: `Confirma guardar ${formatarReais(v)}?`,
+    texto: `É mais que o dobro da meta mensal (${formatarReais(metaMes)}). Só para conferir se não sobrou um zero.`,
+    botao,
+  });
 
-  dialogo.querySelector("form").onsubmit = (ev) => {
+  dialogo.querySelector("form").onsubmit = async (ev) => {
     ev.preventDefault();
     const msg = $("msg-movimento");
     if (modo === "saldo") {
       const dif = valor - meuSaldo;
       if (dif === 0) { fechar(); aviso("Está tudo certo: o saldo é o mesmo ✓"); return; }
       if (dif > 0) {
-        if (!confirmaValorAlto(dif)) return;
+        if (!(await confirmaValorAlto(dif))) return;
         return gravar({ caixinha_id: caixinha.id, valor: reais(dif), tipo: "rendimento", data: hoje, obs: "atualização de saldo" },
           `Rendeu ${formatarReais(dif)} ✓`);
       }
-      if (!confirm(`O saldo que você digitou é ${formatarReais(-dif)} menor do que o app conta. Registrar ${formatarReais(-dif)} como retirada?`)) return;
+      if (!(await confirmar({
+        titulo: `Registrar ${formatarReais(-dif)} como retirada?`,
+        texto: `O saldo que você digitou é ${formatarReais(-dif)} menor do que o app conta.`,
+        botao: "Registrar retirada",
+      }))) return;
       return gravar({ caixinha_id: caixinha.id, valor: reais(-dif), tipo: "retirada", data: hoje, obs: "atualização de saldo" },
         "Saldo atualizado ✓");
     }
@@ -486,22 +494,23 @@ export function abrirDialogoMovimento(ctx, { modo, caixinha, movimento = null, t
     const obs = tipo === "retirada" ? (motivo ?? $("obs-movimento").value.trim()) : $("obs-movimento").value.trim();
     if (modo === "retirada") {
       if (valor > total) return mensagem(msg, `A caixinha tem ${formatarReais(total)}.`, "erro");
-      if (!confirm(`Retirar ${formatarReais(valor)} da caixinha?`)) return;
+      if (!(await confirmar({ titulo: `Retirar ${formatarReais(valor)} da caixinha?`, botao: "Retirar" }))) return;
       return gravar({ caixinha_id: caixinha.id, valor: reais(valor), tipo: "retirada", data, obs },
         "Retirada registrada. Tudo bem: é para isso que vocês guardaram 💛");
     }
     if (modo === "deposito") {
-      if (!confirmaValorAlto(valor)) return;
+      if (!(await confirmaValorAlto(valor))) return;
       return gravar({ caixinha_id: caixinha.id, valor: reais(valor), tipo: "deposito", data, obs }, `Guardado: ${formatarReais(valor)} 💛`);
     }
     // Editar: só pergunta se o valor mudou (mudar a data ou a observação não pede).
-    if (tipo !== "retirada" && valor !== centavos(movimento.valor) && !confirmaValorAlto(valor)) return;
+    if (tipo !== "retirada" && valor !== centavos(movimento.valor) && !(await confirmaValorAlto(valor, "Salvar"))) return;
     return gravar({ id: movimento.id, valor: reais(valor), data, obs }, "Movimento atualizado ✓");
   };
 
   if (modo === "editar") {
-    $("apagar-movimento").onclick = () => {
-      if (!confirm(`Apagar ${movimento.inicial ? "o saldo inicial" : `${tipo === "retirada" ? "a" : "o"} ${NOMES_TIPO[tipo]}`} de ${formatarReais(centavos(movimento.valor))}?`)) return;
+    $("apagar-movimento").onclick = async () => {
+      const oQue = movimento.inicial ? "o saldo inicial" : `${tipo === "retirada" ? "a" : "o"} ${NOMES_TIPO[tipo]}`;
+      if (!(await confirmar({ titulo: `Apagar ${oQue} de ${formatarReais(centavos(movimento.valor))}?`, botao: "Apagar", perigo: true }))) return;
       comBotaoOcupado($("apagar-movimento"), "Apagando…", async () => {
         try {
           await apagarMovimento(movimento.id);

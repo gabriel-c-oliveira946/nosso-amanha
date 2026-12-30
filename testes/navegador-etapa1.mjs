@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
+import { proibirJanelasNativas, responderJanelas } from "./_janela.mjs";
 
 const RAIZ = process.argv[2] ?? fileURLToPath(new URL("..", import.meta.url));
 const SAIDA = process.argv[3] ?? fileURLToPath(new URL("fotos/navegador-etapa1", import.meta.url));
@@ -65,6 +66,8 @@ const pagina = await navegador.newPage();
 await pagina.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 const erros = [];
 pagina.on("pageerror", (e) => erros.push("pageerror: " + e.message));
+proibirJanelasNativas(pagina, erros);
+await responderJanelas(pagina, estado);
 pagina.on("console", (m) => { if (m.type() === "error") erros.push("console: " + m.text()); });
 
 await pagina.setRequestInterception(true);

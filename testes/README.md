@@ -47,10 +47,11 @@ Supabase. Testam RLS, permissões e funções como cada pessoa logada.
 | `banco-etapa5b.mjs` | Marcos com mensagem secreta: a mensagem do parceiro fica escondida até o marco (nem select, filtro ou "returning" leem a coluna), o movimento que chega ao valor marca o marco e avisa os dois, e a retirada depois não desfaz |
 | `banco-marcos-juntos.mjs` | Marcos com o mesmo valor: atingidos juntos, um aviso por pessoa (falando das duas mensagens) e nenhum marco novo num valor que já foi atingido |
 | `banco-comeca-em.mjs` | "Começa em" no hábito: salvar (data inválida, app antigo sem o campo, cada um muda só a própria), sem lembrete antes da data e o aviso do hábito "Nosso" sem "é a sua vez" |
+| `banco-apagar-marco.mjs` | Apagar marco pela função `apagar_marco`: reproduz o DELETE que não apagava (regra antiga no banco), e confere quem pode apagar e o motivo quando não pode |
 | `banco-permissoes.mjs` | Cada gravação do app com o SQL que o PostgREST gera (upsert, insert, update, delete) |
 
 `banco-etapa3.mjs`, `banco-etapa4-2.mjs`, `banco-etapa5a.mjs`, `banco-etapa5b.mjs`, `banco-marcos-juntos.mjs`,
-`banco-comeca-em.mjs` e `banco-permissoes.mjs` carregam as migrações da pasta
+`banco-comeca-em.mjs`, `banco-apagar-marco.mjs` e `banco-permissoes.mjs` carregam as migrações da pasta
 (`banco-etapa4-2.mjs` para antes da 4.2, cria dados no formato antigo e depois
 roda a 4.2 e as seguintes) (os outros têm a lista fixa da própria etapa). A base comum dos testes
 novos está em `_banco.mjs`. Para ver o erro que uma migração corrige, rode
@@ -95,3 +96,9 @@ Abrem o app no Chrome sem janela, num celular simulado, com o Supabase falso
 | `navegador-etapa4-2.mjs` | "+ Entrada" e a lista verde, vários horários no formulário e "Marcar como feito hoje" no detalhe do hábito (relógio fixo em 22/12/2026) |
 
 Usam a porta 8899; não rode dois ao mesmo tempo.
+
+O app não usa `confirm()`/`alert()` do navegador: uma janela nativa vira erro
+do teste. A janela de confirmação do app é respondida por `_janela.mjs`, que
+anota título, texto, botão e se ele é vermelho em `estado.confirmacoes`
+(`estado.recusar = true`: a próxima é "Cancelar"; `estado.manual = true`: o
+teste clica nos botões).

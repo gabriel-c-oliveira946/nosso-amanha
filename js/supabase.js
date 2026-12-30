@@ -512,11 +512,13 @@ export async function salvarMarco({ id, caixinha_id, valor, mensagem }) {
   if (!data?.length) throw new Error(MARCO_FECHADO);
 }
 
-/** Apaga um marco meu, atingido ou não. */
+/**
+ * Apaga um marco meu, atingido ou não. Pela função apagar_marco: se não der,
+ * o banco diz o motivo (não achou, ou é de outra pessoa).
+ */
 export async function apagarMarco(id) {
-  const { data, error } = await supabase.from("marcos").delete().eq("id", id).select("id");
+  const { error } = await supabase.rpc("apagar_marco", { p_marco: id });
   if (error) throw traduzir(error);
-  if (!data?.length) throw new Error("Esse marco já foi apagado. Atualize a tela.");
 }
 
 // O banco não deixa editar um marco já atingido: a mudança não acha a linha.
@@ -548,6 +550,8 @@ const ERROS = [
   [/sem_grupo/, "Entre num espaço antes de criar hábitos."],
   [/meta_total_invalida/, "Digite a meta total da caixinha."],
   [/meta_mensal_invalida/, "A meta mensal precisa ser maior que zero (ou deixe em branco)."],
+  [/marco_nao_encontrado/, "Não achamos esse marco. Talvez já tenha sido apagado: atualize a tela."],
+  [/marco_de_outra_pessoa/, "Só quem escreveu o marco pode apagar."],
   [/marco_valor_ja_atingido/, "Vocês já chegaram a esse valor antes. Escolha outro valor para o marco."],
   [/marco_ja_atingido/, "A caixinha já passou desse valor. Escolha um valor maior que o que vocês têm hoje."],
   [/marco_acima_da_meta/, "O marco precisa ser no máximo a meta total. Para ir além, aumente a meta em “Editar meta”."],

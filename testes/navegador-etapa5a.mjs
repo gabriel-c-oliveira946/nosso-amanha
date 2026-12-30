@@ -10,6 +10,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
+import { proibirJanelasNativas, responderJanelas } from "./_janela.mjs";
 
 const RAIZ = process.argv[2] ?? fileURLToPath(new URL("..", import.meta.url));
 const SAIDA = process.argv[3] ?? fileURLToPath(new URL("fotos/navegador-etapa5a", import.meta.url));
@@ -148,10 +149,8 @@ await pagina.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobi
 const erros = [];
 pagina.on("pageerror", (e) => erros.push("pageerror: " + e.message));
 pagina.on("console", (m) => { if (m.type() === "error") erros.push("console: " + m.text()); });
-pagina.on("dialog", (d) => {
-  estado.confirmacoes.push(d.message());
-  if (estado.recusar) { estado.recusar = false; d.dismiss(); } else d.accept();
-});
+proibirJanelasNativas(pagina, erros);
+await responderJanelas(pagina, estado);
 await pagina.setRequestInterception(true);
 pagina.on("request", (req) => {
   const url = req.url();
@@ -279,7 +278,7 @@ await teclar(["5", "0", "00"]);
 await clicar('[data-motivo="conserto"]');
 estado.recusar = true;
 await salvarDialogo();
-confere("pede confirmação; cancelar não envia", estado.confirmacoes.at(-1) === "Retirar R$ 50,00 da caixinha?" && quantos("/rest/v1/depositos", "POST") === 1, estado.confirmacoes);
+confere("pede confirmação; cancelar não envia", estado.confirmacoes.at(-1)?.titulo === "Retirar R$ 50,00 da caixinha?" && quantos("/rest/v1/depositos", "POST") === 1, estado.confirmacoes);
 await salvarDialogo();
 env = ultimo("/rest/v1/depositos", "POST");
 confere("confirmando: retirada de 50 para conserto",
@@ -309,7 +308,7 @@ const antes = quantos("/rest/v1/depositos", "POST");
 await salvarDialogo();
 env = ultimo("/rest/v1/depositos", "POST");
 confere("saldo menor pede confirmação e registra retirada",
-  estado.confirmacoes.at(-1).includes("R$ 100,00 menor") && quantos("/rest/v1/depositos", "POST") === antes + 1 &&
+  estado.confirmacoes.at(-1)?.titulo === "Registrar R$ 100,00 como retirada?" && estado.confirmacoes.at(-1).texto.includes("R$ 100,00 menor") && quantos("/rest/v1/depositos", "POST") === antes + 1 &&
   JSON.stringify(env?.corpo) === JSON.stringify({ caixinha_id: "cx1", valor: 100, tipo: "retirada", data: HOJE, obs: "atualização de saldo" }), env);
 await clicar("#atualizar-saldo");
 await espera(200);
@@ -343,7 +342,7 @@ await espera(200);
 await clicar("#apagar-movimento");
 await espera(1000);
 env = ultimo("/rest/v1/depositos", "DELETE");
-confere("apagar (com confirmação)", estado.confirmacoes.at(-1) === "Apagar o depósito de R$ 1.200,00?" && env?.busca.includes(`id=eq.${salario.id}`) && (await aviso()).includes("apagado"), env);
+confere("apagar (com confirmação, botão vermelho)", estado.confirmacoes.at(-1)?.titulo === "Apagar o depósito de R$ 1.200,00?" && estado.confirmacoes.at(-1).perigo && env?.busca.includes(`id=eq.${salario.id}`) && (await aviso()).includes("apagado"), env);
 
 // ======== Editar metas ========
 await clicar("#editar-metas");

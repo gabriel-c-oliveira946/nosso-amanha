@@ -12,7 +12,7 @@
 // Os lembretes são enviados pelo servidor (Etapa 3: enviar-lembretes).
 import { carregarHabito, salvarHabito, definirHabitoAtivo, enviarAvisosAgora } from "../supabase.js";
 import { horariosDe, descreverHorarios, descreverFrequencia, textoComecaEm } from "../habitos-calculo.js";
-import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
+import { escapar, mensagem, comBotaoOcupado, aviso, confirmar } from "../util.js";
 import { prepararHabito, nomeDe, linkVoltar } from "./habitos-comum.js";
 
 // Segunda primeiro, como a semana do app (segunda a domingo).
@@ -361,8 +361,12 @@ export async function mostrar(raiz, ctx, habitoId) {
   };
 
   if (habito) {
-    $("arquivar").onclick = () => {
-      if (!confirm(`Arquivar “${habito.nome}”? Ele sai das listas, mas o histórico fica guardado.`)) return;
+    $("arquivar").onclick = async () => {
+      if (!(await confirmar({
+        titulo: `Arquivar “${habito.nome}”?`,
+        texto: "Ele sai das listas, mas o histórico fica guardado. Dá para reativar depois.",
+        botao: "Arquivar",
+      }))) return;
       comBotaoOcupado($("arquivar"), "Arquivando…", async () => {
         try {
           await definirHabitoAtivo(habito.id, false);

@@ -9,7 +9,7 @@ import { hojeNoFuso, primeiroDoMes, ultimoDoMes, somarDias } from "../habitos-ca
 import {
   possoGastar, formatarReais, aplicarTecla, reais, centavos, nomeDoMes,
 } from "../dinheiro-calculo.js";
-import { escapar, mensagem, comBotaoOcupado, aviso } from "../util.js";
+import { escapar, mensagem, comBotaoOcupado, aviso, confirmar } from "../util.js";
 import { nomeDe, fusoDe } from "./habitos-comum.js";
 
 export const CATEGORIAS = ["Mercado", "Comida fora", "Transporte", "Casa", "Saúde", "Lazer", "Compras", "Outros"];
@@ -233,8 +233,10 @@ export function abrirDialogoGasto(ctx, { gasto = null, aoSalvar = () => {}, ehEn
   if ($("salvar-outro")) $("salvar-outro").onclick = () => salvar(true);
 
   if (gasto) {
-    $("apagar-gasto").onclick = () => {
-      if (!confirm(`Apagar ${ehEntrada ? "a entrada" : "o gasto"} de ${formatarReais(centavos(gasto.valor))}?`)) return;
+    $("apagar-gasto").onclick = async () => {
+      if (!(await confirmar({
+        titulo: `Apagar ${ehEntrada ? "a entrada" : "o gasto"} de ${formatarReais(centavos(gasto.valor))}?`, botao: "Apagar", perigo: true,
+      }))) return;
       comBotaoOcupado($("apagar-gasto"), "Apagando…", async () => {
         try {
           await apagarItem(gasto.id);

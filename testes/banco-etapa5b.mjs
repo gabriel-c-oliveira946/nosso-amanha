@@ -81,13 +81,13 @@ confere("anônimo não chama ver_marcos", erro(await marcos(null)));
 // ---- Editar e apagar antes de atingir ----
 confere("Gabriel não edita nem apaga o marco da Ana",
   (await como(G, "update public.marcos set mensagem = 'troquei' where id = $1 returning id", [mA15.id])).length === 0 &&
-  (await como(G, "delete from public.marcos where id = $1 returning id", [mA15.id])).length === 0);
+  erro(await como(G, "select public.apagar_marco($1)", [mA15.id]), "marco_de_outra_pessoa"));
 r = await como(A, "update public.marcos set valor = 14000, mensagem = 'Chegamos nos 14 mil! 💛' where id = $1 returning id", [mA15.id]);
 confere("Ana edita o próprio marco (valor e mensagem)", r.length === 1, r);
 confere("…mas não para um valor que a caixinha já tem", erro(await como(A, "update public.marcos set valor = 5000 where id = $1", [mA15.id]), "marco_ja_atingido"));
 confere("ninguém marca como atingido na mão",
   erro(await como(A, "update public.marcos set atingido_em = now() where id = $1", [mA15.id]), "permission denied"));
-confere("Gabriel apaga o segundo marco de 15 mil", (await como(G, "delete from public.marcos where id = $1 returning id", [mG15.id])).length === 1);
+confere("Gabriel apaga o segundo marco de 15 mil", Array.isArray(await como(G, "select public.apagar_marco($1)", [mG15.id])));
 
 // ---- Atingir o marco ----
 await mov(G, 1100);
@@ -123,11 +123,11 @@ confere("depois de uma retirada abaixo do marco, ele continua atingido e a mensa
 confere("marco atingido não pode mais ser editado (nem por quem escreveu)",
   (await como(A, "update public.marcos set mensagem = 'outra' where id = $1 returning id", [mA15.id])).length === 0 &&
   (await como(A, "update public.marcos set valor = 30000 where id = $1 returning id", [mA15.id])).length === 0);
-confere("Gabriel não apaga o marco atingido da Ana", (await como(G, "delete from public.marcos where id = $1 returning id", [mA15.id])).length === 0);
+confere("Gabriel não apaga o marco atingido da Ana", erro(await como(G, "select public.apagar_marco($1)", [mA15.id]), "marco_de_outra_pessoa"));
 confere("apagar o depósito que bateu o marco também não desfaz", Array.isArray(await como(A, "delete from public.depositos where id = $1", [depA])) &&
   !!(await sql("select atingido_em from public.marcos where id = $1", [mA15.id]))[0].atingido_em);
 confere("Ana (quem escreveu) apaga o próprio marco mesmo depois de atingido",
-  (await como(A, "delete from public.marcos where id = $1 returning id", [mA15.id])).length === 1 &&
+  Array.isArray(await como(A, "select public.apagar_marco($1)", [mA15.id])) &&
   !doG(await marcos(G), mA15.id));
 
 // ---- Outros jeitos de chegar ao marco ----
